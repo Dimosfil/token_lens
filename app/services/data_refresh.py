@@ -13,6 +13,7 @@ from app.core.config import load_config
 from app.core.codex_discovery import discover_codex_paths
 from app.core.types import ImportStats
 from app.services.import_service import import_codex_logs, import_opencode_sources
+from app.services import diagnostics as diagnostics_service
 
 
 LOGGER = logging.getLogger("token_lens.import")
@@ -65,88 +66,103 @@ def source_warnings(config: dict | None = None, discovered: dict | None = None) 
 
 def run_import() -> ImportStats:
     with IMPORT_LOCK:
-        run_id = _next_run_id()
-        start = time.monotonic()
-        cpu_start = time.process_time()
-        warnings = source_warnings()
-        LOGGER.info("import started run_id=%s", run_id)
-        with STATE_LOCK:
-            IMPORT_STATE.status = "running"
-            IMPORT_STATE.started_at = _utc_now()
-            IMPORT_STATE.completed_at = None
-            IMPORT_STATE.duration_seconds = None
-            IMPORT_STATE.stats = None
-            IMPORT_STATE.error = None
-            IMPORT_STATE.warnings = warnings
+        return _run_import_locked()
 
-        errors = []
-        codex_stats = ImportStats()
-        opencode_stats = ImportStats()
-        codex_start = time.monotonic()
-        codex_cpu_start = time.process_time()
-        try:
-            codex_stats = import_codex_logs()
-        except Exception as exc:
-            errors.append(f"codex: {type(exc).__name__}: {exc}")
-            LOGGER.exception(
-                "source import failed run_id=%s source=codex duration_seconds=%s cpu_seconds=%s",
-                run_id,
-                _elapsed(codex_start),
-                _elapsed(codex_cpu_start, clock=time.process_time),
-            )
-        else:
-            _log_source_completed(run_id, "codex", codex_start, codex_cpu_start, codex_stats)
 
-        opencode_start = time.monotonic()
-        opencode_cpu_start = time.process_time()
-        try:
-            opencode_stats = import_opencode_sources()
-        except Exception as exc:
-            errors.append(f"opencode: {type(exc).__name__}: {exc}")
-            LOGGER.exception(
-                "source import failed run_id=%s source=opencode duration_seconds=%s cpu_seconds=%s",
-                run_id,
-                _elapsed(opencode_start),
-                _elapsed(opencode_cpu_start, clock=time.process_time),
-            )
-        else:
-            _log_source_completed(run_id, "opencode", opencode_start, opencode_cpu_start, opencode_stats)
-
-        stats = ImportStats(
-            scanned=codex_stats.scanned + opencode_stats.scanned,
-            imported=codex_stats.imported + opencode_stats.imported,
-            skipped=codex_stats.skipped + opencode_stats.skipped,
-            archived=codex_stats.archived + opencode_stats.archived,
+def _run_import_locked() -> ImportStats:
+    run_id = _next_run_id()
+    start = time.monotonic()
+    cpu_start = time.process_time()
+    warnings = source_warnings()
+    for _warning in warnings:
+        diagnostics_service.record_event(
+            "sources",
+            "source-discovery",
+            severity="warning",
+            code="source_warning",
+            message="A configured source differs from the preferred discovered source",
+            details={"kind": "source_configuration"},
         )
-        duration = round(time.monotonic() - start, 3)
-        cpu_seconds = round(time.process_time() - cpu_start, 3)
-        one_core_percent = _one_core_percent(cpu_seconds, duration)
-        with STATE_LOCK:
-            IMPORT_STATE.status = "failed" if errors else "succeeded"
-            IMPORT_STATE.completed_at = _utc_now()
-            IMPORT_STATE.duration_seconds = duration
-            IMPORT_STATE.stats = stats.__dict__
-            IMPORT_STATE.error = "; ".join(errors) if errors else None
-            IMPORT_STATE.warnings = warnings
-        if errors:
-            LOGGER.error(
-                "import failed run_id=%s duration_seconds=%s cpu_seconds=%s one_core_percent=%s "
-                "scanned=%s imported=%s skipped=%s archived=%s warnings=%s errors=%s",
-                run_id,
-                duration,
-                cpu_seconds,
-                one_core_percent,
-                stats.scanned,
-                stats.imported,
-                stats.skipped,
-                stats.archived,
-                "; ".join(warnings),
-                "; ".join(errors),
-            )
-            raise RuntimeError("; ".join(errors))
-        LOGGER.info(
-            "import succeeded run_id=%s duration_seconds=%s cpu_seconds=%s one_core_percent=%s "
-            "scanned=%s imported=%s skipped=%s archived=%s warnings=%s",
+    LOGGER.info("import started run_id=%s", run_id)
+    with STATE_LOCK:
+        IMPORT_STATE.status = "running"
+        IMPORT_STATE.started_at = _utc_now()
+        IMPORT_STATE.completed_at = None
+        IMPORT_STATE.duration_seconds = None
+        IMPORT_STATE.stats = None
+        IMPORT_STATE.error = None
+        IMPORT_STATE.warnings = warnings
+
+    errors = []
+    codex_stats = ImportStats()
+    opencode_stats = ImportStats()
+    codex_start = time.monotonic()
+    codex_cpu_start = time.process_time()
+    try:
+        codex_stats = import_codex_logs()
+    except Exception as exc:
+        errors.append(f"codex: {type(exc).__name__}: {exc}")
+        diagnostics_service.record_event(
+            "codex",
+            "import",
+            code="source_import_failed",
+            message=f"Codex import failed: {type(exc).__name__}",
+        )
+        LOGGER.exception(
+            "source import failed run_id=%s source=codex duration_seconds=%s cpu_seconds=%s",
+            run_id,
+            _elapsed(codex_start),
+            _elapsed(codex_cpu_start, clock=time.process_time),
+        )
+    else:
+        _log_source_completed(run_id, "codex", codex_start, codex_cpu_start, codex_stats)
+        diagnostics_service.resolve_events("codex", "import")
+
+    opencode_start = time.monotonic()
+    opencode_cpu_start = time.process_time()
+    try:
+        opencode_stats = import_opencode_sources()
+    except Exception as exc:
+        errors.append(f"opencode: {type(exc).__name__}: {exc}")
+        diagnostics_service.record_event(
+            "opencode",
+            "import",
+            code="source_import_failed",
+            message=f"OpenCode import failed: {type(exc).__name__}",
+        )
+        LOGGER.exception(
+            "source import failed run_id=%s source=opencode duration_seconds=%s cpu_seconds=%s",
+            run_id,
+            _elapsed(opencode_start),
+            _elapsed(opencode_cpu_start, clock=time.process_time),
+        )
+    else:
+        _log_source_completed(run_id, "opencode", opencode_start, opencode_cpu_start, opencode_stats)
+        diagnostics_service.resolve_events("opencode", "import")
+
+    if not warnings:
+        diagnostics_service.resolve_events("sources", "source-discovery")
+
+    stats = ImportStats(
+        scanned=codex_stats.scanned + opencode_stats.scanned,
+        imported=codex_stats.imported + opencode_stats.imported,
+        skipped=codex_stats.skipped + opencode_stats.skipped,
+        archived=codex_stats.archived + opencode_stats.archived,
+    )
+    duration = round(time.monotonic() - start, 3)
+    cpu_seconds = round(time.process_time() - cpu_start, 3)
+    one_core_percent = _one_core_percent(cpu_seconds, duration)
+    with STATE_LOCK:
+        IMPORT_STATE.status = "failed" if errors else "succeeded"
+        IMPORT_STATE.completed_at = _utc_now()
+        IMPORT_STATE.duration_seconds = duration
+        IMPORT_STATE.stats = stats.__dict__
+        IMPORT_STATE.error = "; ".join(errors) if errors else None
+        IMPORT_STATE.warnings = warnings
+    if errors:
+        LOGGER.error(
+            "import failed run_id=%s duration_seconds=%s cpu_seconds=%s one_core_percent=%s "
+            "scanned=%s imported=%s skipped=%s archived=%s warnings=%s errors=%s",
             run_id,
             duration,
             cpu_seconds,
@@ -156,8 +172,63 @@ def run_import() -> ImportStats:
             stats.skipped,
             stats.archived,
             "; ".join(warnings),
+            "; ".join(errors),
         )
-        return stats
+        raise RuntimeError("; ".join(errors))
+    LOGGER.info(
+        "import succeeded run_id=%s duration_seconds=%s cpu_seconds=%s one_core_percent=%s "
+        "scanned=%s imported=%s skipped=%s archived=%s warnings=%s",
+        run_id,
+        duration,
+        cpu_seconds,
+        one_core_percent,
+        stats.scanned,
+        stats.imported,
+        stats.skipped,
+        stats.archived,
+        "; ".join(warnings),
+    )
+    return stats
+
+
+def request_background_import() -> dict:
+    """Reserve the shared import lock before acknowledging a background run."""
+    if not IMPORT_LOCK.acquire(blocking=False):
+        return {"accepted": False, "import_status": import_status()}
+    try:
+        with STATE_LOCK:
+            IMPORT_STATE.status = "queued"
+            IMPORT_STATE.started_at = _utc_now()
+            IMPORT_STATE.completed_at = None
+            IMPORT_STATE.duration_seconds = None
+            IMPORT_STATE.stats = None
+            IMPORT_STATE.error = None
+            IMPORT_STATE.warnings = []
+        status = import_status()
+        threading.Thread(target=_background_import, name="manual-import", daemon=True).start()
+    except Exception:
+        _record_background_failure()
+        IMPORT_LOCK.release()
+        raise
+    return {"accepted": True, "import_status": status}
+
+
+def _record_background_failure() -> None:
+    with STATE_LOCK:
+        if IMPORT_STATE.status != "failed":
+            IMPORT_STATE.status = "failed"
+            IMPORT_STATE.completed_at = _utc_now()
+            IMPORT_STATE.error = "Background import failed; see the server log"
+    LOGGER.exception("background import failed")
+
+
+def _background_import() -> None:
+    try:
+        _run_import_locked()
+    except Exception:
+        _record_background_failure()
+    finally:
+        IMPORT_LOCK.release()
 
 
 def run_import_capture() -> dict:
@@ -218,10 +289,26 @@ def _log_source_completed(
     )
 
 
+def run_scheduled_import(interval: int) -> bool:
+    """Skip occupied/recent imports instead of queuing behind a manual run."""
+    if not IMPORT_LOCK.acquire(blocking=False):
+        return False
+    try:
+        completed_at = import_status().get("completed_at")
+        if completed_at:
+            elapsed = (datetime.now(timezone.utc) - datetime.fromisoformat(completed_at)).total_seconds()
+            if elapsed < interval:
+                return False
+        _run_import_locked()
+        return True
+    finally:
+        IMPORT_LOCK.release()
+
+
 def auto_import_loop(interval: int, sleep: Callable[[float], None] = time.sleep) -> None:
     while True:
         try:
-            run_import()
+            run_scheduled_import(interval)
         except Exception:
             LOGGER.exception("background import iteration failed")
         sleep(interval)

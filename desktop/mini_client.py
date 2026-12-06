@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from app.core.config import load_config
 from app.core.logging_config import configure_logging
 LOGO_PATH = ROOT / "Logo.png"
 ICON_PATH = ROOT / "Logo.ico"
@@ -75,8 +76,8 @@ TABLE_COLUMNS = (
     {"id": "models", "label": "Models", "width": 140, "minwidth": 100, "anchor": tk.W, "stretch": False},
     {"id": "time", "label": "Duration", "width": 80, "minwidth": 70, "anchor": tk.E, "stretch": False},
     {"id": "calls", "label": "Calls", "width": 70, "minwidth": 60, "anchor": tk.E, "stretch": False},
-    {"id": "per_call", "label": "Total / Call", "width": 110, "minwidth": 95, "anchor": tk.E, "stretch": False},
-    {"id": "total", "label": "Total", "width": 110, "minwidth": 90, "anchor": tk.E, "stretch": False},
+    {"id": "per_call", "label": "Observed / Call", "width": 125, "minwidth": 110, "anchor": tk.E, "stretch": False},
+    {"id": "total", "label": "Observed Total", "width": 125, "minwidth": 110, "anchor": tk.E, "stretch": False},
     {"id": "cost", "label": "Cost", "width": 80, "minwidth": 70, "anchor": tk.E, "stretch": False},
 )
 TABLE_COLUMN_IDS = tuple(column["id"] for column in TABLE_COLUMNS)
@@ -354,7 +355,7 @@ def wait_for_api(api: "ApiClient", timeout_seconds: int = SERVER_START_TIMEOUT_S
     deadline = time.monotonic() + timeout_seconds
     while time.monotonic() < deadline:
         try:
-            api.get_json("/api/state")
+            api.get_json("/api/state", {"include_raw": 0}, probe=True)
             return True
         except (HTTPError, URLError, TimeoutError, OSError, json.JSONDecodeError):
             time.sleep(0.5)
@@ -437,6 +438,7 @@ def format_date(value) -> str:
 
 def table_cell_value(column_id: str, row: dict) -> str:
     has_usage = row.get("has_usage", 1) not in (0, False)
+    calls_exact = row.get("calls_exact", 1) not in (0, False) and row.get("model_calls") is not None
     if column_id == "date":
         return row_date(row)
     if column_id == "date_time":
@@ -448,9 +450,9 @@ def table_cell_value(column_id: str, row: dict) -> str:
     if column_id == "time":
         return format_duration(row.get("elapsed_seconds")) if has_usage else "-"
     if column_id == "calls":
-        return format_number(row.get("model_calls")) if has_usage else "-"
+        return format_number(row.get("model_calls")) if has_usage and calls_exact else "-"
     if column_id == "per_call":
-        return format_number(row.get("total_tokens_per_call")) if has_usage else "-"
+        return format_number(row.get("total_tokens_per_call")) if has_usage and calls_exact else "-"
     if column_id == "total":
         return format_number(row.get("total_tokens")) if has_usage else "-"
     if column_id == "cost":
@@ -634,6 +636,13 @@ def refresh_status_text(status: dict | None, warnings: list | None = None) -> st
     error_text = import_status_error_text(status)
     if error_text:
         return error_text
+    if isinstance(status, dict) and status.get("status") in ("queued", "running"):
+        try:
+            started_at = datetime.fromisoformat(str(status.get("started_at") or ""))
+            elapsed = max(0, int(time.time() - started_at.timestamp()))
+        except (TypeError, ValueError, OverflowError, OSError):
+            return "Updating data"
+        return f"Updating data · {format_duration(elapsed)} elapsed"
     if isinstance(warnings, list) and warnings:
         warning = str(warnings[0]).strip()
         if warning:
@@ -653,23 +662,25 @@ def backend_status_text(state: str, detail: str) -> str:
 
 
 class ApiClient:
-    def __init__(self, base_url: str, timeout: float = 4.0):
+    def __init__(self, base_url: str, timeout: float = 4.0, *, analytics_timeout: float | None = None):
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
+        self.analytics_timeout = analytics_timeout or timeout
         self._local_opener = (
             build_opener(ProxyHandler({}))
             if is_local_api_url(self.base_url)
             else None
         )
 
-    def _open(self, request):
+    def _open(self, request, timeout=None):
         if self._local_opener is not None:
-            return self._local_opener.open(request, timeout=self.timeout)
-        return urlopen(request, timeout=self.timeout)
+            return self._local_opener.open(request, timeout=timeout or self.timeout)
+        return urlopen(request, timeout=timeout or self.timeout)
 
-    def get_json(self, path: str, query: dict | None = None):
+    def get_json(self, path: str, query: dict | None = None, *, probe: bool = False):
         url = self._url(path, query)
-        with self._open(url) as response:
+        analytics = path in {"/api/state", "/api/tasks", "/api/summary"} and not probe
+        with self._open(url, self.analytics_timeout if analytics else self.timeout) as response:
             return json.loads(response.read().decode("utf-8"))
 
     def post_json(self, path: str, query: dict | None = None):
@@ -1087,7 +1098,7 @@ class MiniClientApp:
         try:
             self.run_with_api_recovery(lambda: self.poll_once(request))
         except (HTTPError, URLError, TimeoutError, OSError, json.JSONDecodeError) as error:
-            self._ui(lambda error=error: self.set_error(error))
+            self.handle_api_error(error)
         finally:
             self._ui(self._finish_worker)
 
@@ -1095,7 +1106,7 @@ class MiniClientApp:
         try:
             self.run_with_api_recovery(lambda: self.refresh_once(import_first, request))
         except (HTTPError, URLError, TimeoutError, OSError, json.JSONDecodeError) as error:
-            self._ui(lambda error=error: self.set_error(error))
+            self.handle_api_error(error)
         finally:
             self._ui(self._finish_worker)
 
@@ -1119,22 +1130,40 @@ class MiniClientApp:
 
     def refresh_once(self, import_first: bool, request: dict):
         if import_first:
-            dashboard = self.api.post_json("/api/refresh", request["query"])
-            rows = dashboard.get("tasks", [])
-            version = dashboard.get("state", {}).get("version")
-            import_status = dashboard.get("import_status")
-            source_warnings = dashboard.get("source_warnings")
-            source_context = self.source_context_from_dashboard(dashboard, request["source"])
-            self.mark_source_context_refreshed(request["source"])
-        else:
-            rows = self.load_rows(request)
-            state = self.api.get_json("/api/state")
-            version = state.get("version")
-            import_status = state.get("import_status")
-            source_warnings = state.get("source_warnings")
-            source_context = self.load_source_context(request)
-            self.mark_source_context_refreshed(request["source"])
+            result = self.api.post_json("/api/import", {"background": 1})
+            status = result.get("import_status")
+            self._ui(lambda: self.set_checked_status(status))
+        state = self.api.get_json("/api/state", {"include_raw": 0})
+        rows = self.load_rows(request)
+        version = state.get("version")
+        import_status = state.get("import_status")
+        source_warnings = state.get("source_warnings")
+        source_context = self.load_source_context(request)
+        self.mark_source_context_refreshed(request["source"])
         self._ui(lambda: self.render_rows(rows, version, source_context, import_status, source_warnings))
+
+    def handle_api_error(self, error: Exception) -> None:
+        """Check connectivity in the worker; leave the last rendered data intact."""
+        state = "busy"
+        detail = f"Request failed: {error}; retrying"
+        try:
+            self.api.get_json("/api/state", {"include_raw": 0}, probe=True)
+        except (TimeoutError, URLError, OSError) as probe_error:
+            reason = getattr(probe_error, "reason", probe_error)
+            if isinstance(probe_error, HTTPError):
+                detail = f"Server returned HTTP {probe_error.code}; retrying"
+            elif isinstance(reason, TimeoutError):
+                detail = "Server responds slowly; retrying"
+            else:
+                state = "offline"
+                detail = f"Connection check failed: {probe_error}"
+        except json.JSONDecodeError:
+            detail = "Invalid server response; retrying"
+        else:
+            reason = getattr(error, "reason", error)
+            if isinstance(reason, TimeoutError):
+                detail = "Request timed out; backend is responding; retrying"
+        self._ui(lambda: self.set_error(detail, state))
 
     def run_with_api_recovery(self, operation):
         try:
@@ -1467,16 +1496,16 @@ class MiniClientApp:
             )
         self.maybe_signal(rows, version, threshold)
         status_text = refresh_status_text(import_status, source_warnings)
-        state = "busy" if isinstance(import_status, dict) and import_status.get("status") == "running" else "online"
+        state = "busy" if isinstance(import_status, dict) and import_status.get("status") in ("queued", "running") else "online"
         self.status_var.set(backend_status_text(state, status_text or f"Updated {time.strftime('%H:%M:%S')}"))
 
     def set_checked_status(self, import_status: dict | None = None, source_warnings: list | None = None):
         status_text = refresh_status_text(import_status, source_warnings)
-        state = "busy" if isinstance(import_status, dict) and import_status.get("status") == "running" else "online"
+        state = "busy" if isinstance(import_status, dict) and import_status.get("status") in ("queued", "running") else "online"
         self.status_var.set(backend_status_text(state, status_text or f"Checked {time.strftime('%H:%M:%S')}"))
 
-    def set_error(self, error: Exception):
-        self.status_var.set(backend_status_text("offline", f"Error: {error}"))
+    def set_error(self, error: str, state: str = "busy"):
+        self.status_var.set(backend_status_text(state, error))
 
     def current_signal_threshold(self) -> int:
         threshold_var = self.active_vars()["signal_threshold"]
@@ -1599,7 +1628,8 @@ class MiniClientApp:
 def main():
     args = parse_args()
     settings, settings_save_enabled = load_mini_settings_with_status()
-    configure_logging()
+    config = load_config()
+    configure_logging(config)
     base_url = setting_str(settings, "base_url", args.base_url)
     limit = setting_int(settings, "limit", args.limit, 1, 50)
     refresh_ms = setting_int(settings, "refresh_ms", args.refresh_ms, 1000, 60000)
@@ -1624,7 +1654,7 @@ def main():
     root = tk.Tk()
     app = MiniClientApp(
         root,
-        ApiClient(base_url),
+        ApiClient(base_url, analytics_timeout=setting_int(config, "mini_analytics_timeout_seconds", 15, 1, 120)),
         limit,
         refresh_ms,
         range_key,

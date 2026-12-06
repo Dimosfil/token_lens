@@ -176,7 +176,15 @@ function metricNumber(row, key) {
 }
 
 function calls(row) {
-  return hasUsage(row) ? number(row.model_calls) : "-";
+  return hasUsage(row) && row.calls_exact !== 0 && row.calls_exact !== false && row.model_calls != null
+    ? number(row.model_calls)
+    : "-";
+}
+
+function perCall(row) {
+  return hasUsage(row) && row.calls_exact !== 0 && row.calls_exact !== false && row.total_tokens_per_call != null
+    ? number(row.total_tokens_per_call)
+    : "-";
 }
 
 function taskDuration(row) {
@@ -200,7 +208,7 @@ function renderAggregateTasks(rows) {
       <td>${number(row.tasks)}</td>
       <td>${row.models}</td>
       <td>${calls(row)}</td>
-      <td>${metricNumber(row, "total_tokens_per_call")}</td>
+      <td>${perCall(row)}</td>
       <td>${metricNumber(row, "total_tokens")}</td>
       <td>${metricNumber(row, "input_tokens")}</td>
       <td>${metricNumber(row, "cached_input_tokens")}</td>
@@ -223,7 +231,7 @@ function renderTaskRows(rows, targetId) {
       <td class="task-cell" title="${sharedEscapeHtml(taskDetails(row))}">${sharedEscapeHtml(sharedTaskName(row))}</td>
       <td>${row.models}</td>
       <td>${calls(row)}</td>
-      <td>${metricNumber(row, "total_tokens_per_call")}</td>
+      <td>${perCall(row)}</td>
       <td>${metricNumber(row, "total_tokens")}</td>
       <td>${metricNumber(row, "input_tokens")}</td>
       <td>${metricNumber(row, "cached_input_tokens")}</td>

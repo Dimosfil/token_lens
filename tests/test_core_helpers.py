@@ -18,6 +18,7 @@ from app.core.logging_config import _build_ai_logger_handler, configure_logging
 from app.core.types import ImportStats
 from app.services import background
 from app.services import data_refresh
+from app.services import diagnostics
 from app.sources.codex.reader import iter_log_rows_after, iter_usage_log_rows, latest_log_id
 from app.sources.codex.thread_names import load_thread_metadata, load_thread_names
 from app.storage.payloads import compact_event_payload, decode_json
@@ -736,7 +737,7 @@ class BackgroundImportTests(unittest.TestCase):
             raise KeyboardInterrupt()
 
         with (
-            mock.patch.object(data_refresh, "run_import", side_effect=lambda: calls.append("run")),
+            mock.patch.object(data_refresh, "run_scheduled_import", side_effect=lambda _interval: calls.append("run")),
             mock.patch.object(data_refresh, "LOGGER"),
         ):
             with self.assertRaises(KeyboardInterrupt):
@@ -793,6 +794,45 @@ class BackgroundImportTests(unittest.TestCase):
         self.assertIs(background.run_import, data_refresh.run_import)
         self.assertIs(background.import_status, data_refresh.import_status)
         self.assertIs(background.auto_import_loop, data_refresh.auto_import_loop)
+
+
+class DiagnosticsTests(unittest.TestCase):
+    def test_events_are_deduplicated_and_keep_safe_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = str(Path(tmp) / "analytics.sqlite")
+            diagnostics.record_event(
+                "codex_app_server",
+                "account/rateLimits/read",
+                code="codex_app_server_unavailable",
+                message="launcher failed after request 123",
+                details={"status": 503, "request_body": "must not be retained"},
+                db_path=db_path,
+            )
+            first_summary = diagnostics.read_summary(db_path)
+            self.assertNotIn("request_body", first_summary["recent"][0]["details"])
+            diagnostics.record_event(
+                "codex_app_server",
+                "account/rateLimits/read",
+                code="codex_app_server_unavailable",
+                message="launcher failed after request 456",
+                details={"status": 503},
+                db_path=db_path,
+            )
+
+            summary = diagnostics.read_summary(db_path)
+            diagnostics.resolve_events("codex_app_server", "account/rateLimits/read", db_path)
+            resolved = diagnostics.read_summary(db_path)
+
+        self.assertEqual(summary["health"], "critical")
+        self.assertEqual(summary["totals"]["incidents"], 1)
+        self.assertEqual(summary["totals"]["occurrences"], 2)
+        self.assertEqual(summary["recent"][0]["occurrence_count"], 2)
+        self.assertNotIn("request_body", summary["recent"][0]["details"])
+        self.assertTrue(summary["recent"][0]["action"])
+
+        self.assertEqual(resolved["health"], "healthy")
+        self.assertEqual(resolved["totals"]["errors"], 0)
+        self.assertTrue(resolved["recent"][0]["resolved"])
 
 
 if __name__ == "__main__":

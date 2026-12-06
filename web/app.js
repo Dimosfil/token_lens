@@ -14,6 +14,7 @@ import {
 } from "./js/dashboard-state.js";
 import { initDetailModal, openTaskDetail } from "./js/detail-modal.js";
 import { renderDaily } from "./js/render/daily.js";
+import { renderDiagnostics } from "./js/render/diagnostics.js";
 import { renderUsageLimits } from "./js/render/limits.js";
 import { renderMetrics } from "./js/render/metrics.js";
 import { renderModelAverages, renderModels } from "./js/render/models.js";
@@ -28,6 +29,7 @@ let dataVersion = null;
 let refreshPromise = null;
 let lastDashboard = null;
 let activeSource = "codex";
+let activeTab = "codex";
 const AUTO_REFRESH_MS = 5000;
 
 
@@ -75,7 +77,29 @@ async function refreshNow(importFirst = false) {
 }
 
 
+async function refreshDiagnostics() {
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = getJson("/api/diagnostics?window_days=7&limit=50")
+    .then(payload => {
+      renderDiagnostics(payload);
+      setAutoStatus(`Diagnostics updated ${new Date().toLocaleTimeString("ru-RU")}`, false, "online");
+      return payload;
+    })
+    .catch(error => {
+      setAutoStatus(`Diagnostics error: ${error.message}`, true, "offline");
+      throw error;
+    })
+    .finally(() => {
+      refreshPromise = null;
+    });
+  return refreshPromise;
+}
+
+
 async function pollForUpdates() {
+  if (activeTab === "diagnostics") {
+    return refreshDiagnostics();
+  }
   if (refreshPromise || hasActiveRequests()) {
     setAutoStatus("Waiting for current request", false, "busy");
     return;
@@ -102,7 +126,14 @@ async function pollForUpdates() {
 }
 
 
-document.getElementById("refresh").addEventListener("click", () => refresh(true));
+document.getElementById("refresh").addEventListener("click", () => {
+  if (activeTab === "diagnostics") {
+    refreshDiagnostics().catch(() => {});
+    return;
+  }
+  refresh(true);
+});
+document.getElementById("diagnosticsRefresh")?.addEventListener("click", () => refreshDiagnostics());
 document.getElementById("rangeFilter").addEventListener("change", () => {
   syncBucketOptions();
   syncTaskModeOptions();
@@ -173,7 +204,12 @@ document.addEventListener("keydown", event => {
   openTaskDetail(row.dataset.threadId, row.dataset.turnId);
 });
 document.addEventListener("token-lens:tab-change", event => {
-  activeSource = event.detail.tab === "opencode" ? "opencode" : "codex";
+  activeTab = event.detail.tab;
+  if (activeTab === "diagnostics") {
+    refreshDiagnostics().catch(() => {});
+    return;
+  }
+  activeSource = activeTab === "opencode" ? "opencode" : "codex";
   lastDashboard = null;
   refresh(false).catch(err => setAutoStatus(`${activeSource} refresh error: ${err.message}`, true, "offline"));
 });

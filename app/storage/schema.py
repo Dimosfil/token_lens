@@ -3,6 +3,23 @@ from __future__ import annotations
 from .connection import connect
 
 
+VALID_USAGE_SQL = """
+not (
+  source = 'codex'
+  and (
+    total_tokens <= 0
+    or total_tokens < input_tokens + output_tokens
+    or (
+      input_tokens = 0
+      and cached_input_tokens = 0
+      and output_tokens = 0
+      and reasoning_output_tokens = 0
+    )
+  )
+)
+"""
+
+
 SCHEMA = """
 create table if not exists turns (
   source_log_id integer primary key,
@@ -35,7 +52,6 @@ create index if not exists idx_turns_ts on turns(ts);
 create index if not exists idx_turns_day on turns(day);
 create index if not exists idx_turns_model on turns(model);
 create index if not exists idx_turns_thread on turns(thread_id);
-create index if not exists idx_turns_source_thread on turns(source, thread_id);
 
 create table if not exists raw_logs (
   source_log_id integer primary key,
@@ -71,6 +87,13 @@ create table if not exists codex_import_state (
   updated_at text not null
 );
 
+create table if not exists codex_session_import_state (
+  session_path text primary key,
+  file_size integer not null default 0,
+  file_mtime_ns integer not null default 0,
+  updated_at text not null
+);
+
 create table if not exists codex_threads (
   thread_id text primary key,
   thread_name text,
@@ -93,6 +116,25 @@ create table if not exists opencode_import_state (
   last_jsonl_size integer not null default 0,
   updated_at text not null
 );
+
+create table if not exists diagnostics_events (
+  id integer primary key autoincrement,
+  fingerprint text not null,
+  first_seen text not null,
+  last_seen text not null,
+  occurrence_count integer not null default 1,
+  source text not null,
+  operation text not null,
+  severity text not null default 'error',
+  code text,
+  message text not null,
+  details_json text,
+  resolved_at text
+);
+
+create unique index if not exists idx_diagnostics_fingerprint on diagnostics_events(fingerprint);
+create index if not exists idx_diagnostics_last_seen on diagnostics_events(last_seen);
+create index if not exists idx_diagnostics_source on diagnostics_events(source, severity);
 """
 
 
@@ -115,6 +157,11 @@ def init_db(db_path: str) -> None:
             if detail_column not in columns:
                 con.execute(f"alter table turns add column {detail_column} text")
         con.execute("create index if not exists idx_turns_source on turns(source)")
+        con.execute("create index if not exists idx_turns_source_thread on turns(source, thread_id)")
+        con.execute("create index if not exists idx_turns_source_ts on turns(source, ts)")
+        con.execute(
+            f"create index if not exists idx_turns_usage_state on turns(ts, total_tokens) where {VALID_USAGE_SQL}"
+        )
         raw_columns = {row["name"] for row in con.execute("pragma table_info(raw_logs)").fetchall()}
         if "thread_name" not in raw_columns:
             con.execute("alter table raw_logs add column thread_name text")
@@ -137,6 +184,10 @@ def init_db(db_path: str) -> None:
             """
         )
         con.execute("create index if not exists idx_codex_threads_recency on codex_threads(recency_at)")
+        diagnostics_columns = {row["name"] for row in con.execute("pragma table_info(diagnostics_events)").fetchall()}
+        if diagnostics_columns and "resolved_at" not in diagnostics_columns:
+            con.execute("alter table diagnostics_events add column resolved_at text")
+        con.execute("create index if not exists idx_diagnostics_open on diagnostics_events(resolved_at, last_seen)")
         con.commit()
     finally:
         con.close()

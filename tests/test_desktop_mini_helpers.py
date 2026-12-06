@@ -88,6 +88,18 @@ class MiniClientHelperTests(unittest.TestCase):
         self.assertEqual(mini_client.table_cell_value("total", raw_only), "-")
         self.assertEqual(mini_client.table_cell_value("cost", raw_only), "-")
 
+        sampled = {
+            "has_usage": 1,
+            "total_tokens": 67_103,
+            "log_total_tokens": 67_103,
+            "state_tokens_used": 523_800,
+            "model_calls": 2,
+            "calls_exact": 1,
+            "total_tokens_per_call": 33_552,
+        }
+        self.assertEqual(mini_client.table_cell_value("per_call", sampled), "33 552")
+        self.assertEqual(mini_client.table_cell_value("total", sampled), "67 103")
+
     def test_usage_limit_helpers_group_and_format_windows(self):
         snapshot = {
             "ok": True,
@@ -247,6 +259,18 @@ class MiniClientHelperTests(unittest.TestCase):
         self.assertEqual(handler.proxies, {})
         self.assertIs(client._local_opener, local_opener)
 
+    def test_analytics_reads_and_health_probes_use_separate_timeouts(self):
+        client = mini_client.ApiClient("http://localhost", timeout=4, analytics_timeout=15)
+        with mock.patch.object(client._local_opener, "open") as opener:
+            opener.return_value.__enter__.return_value.read.return_value = b"{}"
+            for path, probe, expected in (
+                ("/api/state", False, 15), ("/api/tasks", False, 15),
+                ("/api/summary", False, 15), ("/api/state", True, 4),
+                ("/api/usage-limits", False, 4),
+            ):
+                client.get_json(path, probe=probe)
+                self.assertEqual(opener.call_args.kwargs["timeout"], expected)
+
     def test_remote_api_client_preserves_default_proxy_handling(self):
         with mock.patch.object(mini_client, "build_opener") as build:
             client = mini_client.ApiClient("https://example.com")
@@ -349,6 +373,7 @@ class MiniClientHelperTests(unittest.TestCase):
         error = URLError("offline")
         callbacks = []
         app.run_with_api_recovery = mock.Mock(side_effect=error)
+        app.api = mock.Mock()
         app.set_error = mock.Mock()
         app._finish_worker = mock.Mock()
         app._ui = callbacks.append
@@ -357,7 +382,7 @@ class MiniClientHelperTests(unittest.TestCase):
 
         callbacks[0]()
         callbacks[1]()
-        app.set_error.assert_called_once_with(error)
+        app.set_error.assert_called_once_with("Request failed: <urlopen error offline>; retrying", "busy")
         app._finish_worker.assert_called_once_with()
 
     def test_request_snapshot_reads_widget_state_before_worker_starts(self):

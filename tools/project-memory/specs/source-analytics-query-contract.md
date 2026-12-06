@@ -9,16 +9,21 @@ the rule is explicitly source-neutral.
 
 ## Codex
 
-Codex source rows describe Codex turns, response usage events, or post-sampling
-context usage estimates. A Codex chat is identified by `thread_id`.
+Codex source rows describe exact model-response usage records, response usage
+events, or fallback post-sampling context estimates. A Codex chat is identified
+by `thread_id`.
 
 Codex task lists and bucket detail views must aggregate by `thread_id`, not by
 `thread_id + turn_id`. One visible Codex task row means one chat:
 
-- `model_calls` is the number of imported Codex usage rows for that chat in the
-  selected range;
-- `total_tokens` is the sum of imported usage totals for those calls;
-- `total_tokens_per_call` is `total_tokens / model_calls`;
+- one transcript `token_usage_record` with its own response usage is one model
+  call, whether it followed a user message or an agent tool step;
+- `usage_events` counts imported usage rows, including fallback estimates;
+  `model_calls` counts the exact response-level rows whenever at least one is
+  available, even when the same chat or bucket also contains fallback estimates;
+- `total_tokens` and diagnostic `log_total_tokens` sum imported usage totals;
+- `total_tokens_per_call` divides exact-response token totals by exact calls;
+  fallback estimates remain in `total_tokens` but never enter this average;
 - reasoning, input, cached-input, output, and cost fields are summed across the
   chat;
 - aggregate rows use `turn_id = "chat:{thread_id}"` so task detail can expand
@@ -34,12 +39,23 @@ notice. If no usable title exists, UI surfaces may show a stable short
 `Chat <thread-id-suffix>` fallback instead of pretending the row has a task
 topic.
 
-Codex chat totals should prefer the Codex state `threads.tokens_used` value
-when it is greater than the sum of imported usage rows for the same chat. Newer
-Codex logs may only expose `post_sampling_token_usage` estimates, which can be
-much lower than the account-limit consumption for high-reasoning sessions. Keep
-the lower log sum available as diagnostic `log_total_tokens`; expose
-`state_tokens_used` when state totals override the log sum.
+Codex state `threads.tokens_used` remains diagnostic `state_tokens_used`. It may
+validate the final cumulative sum for a completed transcript, but it must never
+create calls, replace response-level usage, inflate time buckets, or be divided
+into a per-call value.
+
+User-facing tables must label the usage-log values as `Observed total` and
+`Observed / call`. Time buckets, task rows, top-session ordering, alerts, and
+charts use these observed values. A detail view may show `state_tokens_used`
+only with an explicit diagnostic label and no implication that it is account
+usage, billable tokens, or session cost. Exact Codex account consumption is not
+available from this field; account-limit windows remain a separate app-server
+data source.
+
+Configured Codex session transcripts are the primary exact call source. Import
+only `token_usage_record.payload.usage` metadata after `session_meta` confirms
+the thread. Do not persist prompts, assistant text, tool output, or other
+transcript bodies as part of usage import.
 
 `post_sampling_token_usage` rows contain a total/context estimate but no
 reliable input, cached-input, output, or reasoning breakdown. Detail API rows

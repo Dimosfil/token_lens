@@ -1,14 +1,34 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
+from threading import Lock
 
 from app.core.config import load_config
 from app.services.codex_account_service import read_usage_limits
 from app.services.data_refresh import import_status, source_warnings
+from app.services import diagnostics as diagnostics_service
 from app.sources.codex.session_transcript import load_turn_payloads
-from app.storage.connection import connect
+from app.storage.connection import connect_readonly
 from app.storage import queries
 from app.storage.schema import init_db
+
+
+_schema_lock = Lock()
+_ready_database = None
+
+
+def prepare_database(db_path: str) -> None:
+    global _ready_database
+    path = Path(db_path).resolve()
+    with _schema_lock:
+        if path.exists():
+            stat = path.stat()
+            if _ready_database == (path, stat.st_dev, stat.st_ino):
+                return
+        init_db(str(path))
+        stat = path.stat()
+        _ready_database = (path, stat.st_dev, stat.st_ino)
 
 
 def with_analytics_db(callback: Callable):
@@ -22,7 +42,7 @@ def summary(range_key: str = "", start_ts: int | None = None, end_ts: int | None
 
 def data_state(include_raw: bool = True):
     config = load_config()
-    state = with_analytics_db(lambda con: queries.data_state(con, include_raw=include_raw))
+    state = _with_configured_analytics_db(config, lambda con: queries.data_state(con, include_raw=include_raw))
     state["import_status"] = import_status()
     state["source_warnings"] = source_warnings(config)
     return state
@@ -30,6 +50,27 @@ def data_state(include_raw: bool = True):
 
 def usage_limits():
     return read_usage_limits(load_config())
+
+
+def record_usage_limits_status(snapshot: dict) -> None:
+    if not snapshot.get("ok"):
+        diagnostics_service.record_event(
+            "codex_app_server",
+            "account/rateLimits/read",
+            code="codex_app_server_unavailable",
+            message=str(snapshot.get("error") or "Codex app-server did not return usage limits"),
+        )
+    elif snapshot.get("stale"):
+        diagnostics_service.record_event(
+            "codex_app_server",
+            "account/rateLimits/read",
+            severity="warning",
+            code="codex_rate_limits_stale",
+            message=str(snapshot.get("stale_error") or "Codex usage limits are stale"),
+            details={"last_success_at": snapshot.get("last_success_at")},
+        )
+    else:
+        diagnostics_service.resolve_events("codex_app_server", "account/rateLimits/read")
 
 
 def daily(
@@ -73,8 +114,8 @@ def task_detail(thread_id: str, turn_id: str):
 
 
 def _with_configured_analytics_db(config: dict, callback: Callable):
-    init_db(config["analytics_db"])
-    con = connect(config["analytics_db"])
+    prepare_database(config["analytics_db"])
+    con = connect_readonly(config["analytics_db"])
     try:
         return callback(con)
     finally:
@@ -138,3 +179,8 @@ def dashboard(
 
 def background_import_status():
     return import_status()
+
+
+def diagnostics(window_days: int = 7, limit: int = 50):
+    config = load_config()
+    return diagnostics_service.read_summary(config["analytics_db"], window_days=window_days, limit=limit)

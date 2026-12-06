@@ -14,6 +14,43 @@ generated outputs, secrets, credentials, or private production data.
 
 ## Tasks
 
+### Mini refresh timeout recovery 2026-10-20
+
+Goal: keep Mini responsive during long imports and avoid reporting a slow API
+request as a disconnected backend. Contract: `architecture.md`, Runtime Resilience.
+
+- [x] Use lightweight state checks for startup, recovery, and every Mini refresh.
+- [x] Add a coalesced background import request and keep polling its status.
+- [x] Preserve rows on request errors; verify connectivity before showing offline.
+- [x] Send successful HTTP responses before resolving diagnostics, so import
+      transaction locks cannot delay delivery.
+- [x] Cover slow import, duplicate requests, completion/failure, and timeout status;
+      restart the app set and verify the live lightweight API and Mini process.
+
+Verification: 117 focused workflow/helper/API tests passed, including blocked
+diagnostic-write response delivery; Python compilation and whitespace checks
+passed. Full launcher verified the API and Mini window after the final restart.
+Live background import acknowledgement took 0.041 s; a repeated request reused
+the active run in 0.004 s. Lightweight state took 0.113 s while queued and
+1.939 s during the running import (within Mini's 4-second request timeout).
+Both process stderr logs were empty at final verification.
+
+Follow-up: the reported stuck status was an 84-second successful manual import
+followed immediately by an automatic run waiting on the import lock.
+
+- [x] Skip automatic ticks while another import owns the lock and respect the
+      configured interval after any completed import, including manual runs.
+- [x] Show elapsed import time in Mini; test scheduling and restart/verify a
+      complete manual run followed by an online interval without a queued auto run.
+
+Follow-up verification: 78 affected workflow/desktop/core tests passed; compilation
+and whitespace checks passed. After a full restart, a live manual run completed
+successfully in 77.286 s. After the first configured automatic tick (server age
+over 138 s), status remained `succeeded` with the same completion timestamp and
+no second import start. Lightweight state responded in 0.181 s; Mini's window
+and responding process were verified. Import duration itself remains roughly
+70–85 seconds; this change coalesces scheduling and makes elapsed time visible.
+
 ### Atomic Full App Restart 2026-08-03
 
 Goal: prevent Mini self-heal from starting a competing backend while the full
@@ -1550,6 +1587,67 @@ Lens app set on Windows.
       the full app set ready; include bounded error-log diagnostics on failure.
 - [x] Add launcher contract checks, update the runbook, and verify a complete
       restart through `start.ps1 -Restart`.
+### API Failure Diagnostics And Health Tab 2026-09-19
+
+Goal: detect actionable failures in local service/API integrations, retain safe
+deduplicated diagnostic history, and expose a dashboard tab with health,
+recent incidents, and suggested next actions.
+
+Planned changes:
+
+- [x] Add a bounded diagnostics event store in the analytics SQLite database.
+- [x] Record HTTP failures, import failures/warnings, and Codex app-server
+      availability failures without storing prompts, responses, secrets, or raw
+      request bodies.
+- [x] Add a read-only diagnostics API with aggregate health and recent events.
+- [x] Add a graphical Diagnostics tab with refresh and actionable guidance.
+- [x] Add focused backend/UI contract checks, restart the app, and verify the
+      live endpoint and rendered static assets.
+### Honest Codex Observed Usage Metric 2026-09-22
+
+Goal: present only comparable observed usage in primary analytics and prevent
+opaque Codex thread-state metadata from being mistaken for token consumption.
+
+Planned changes:
+
+- [x] Confirm from live metadata and project history that `threads.tokens_used`
+      is not a comparable usage metric and must remain diagnostic only.
+- [x] Label primary metrics as `Observed Total` and `Observed / Call`.
+- [x] Keep the raw state counter only in task detail with an explicit diagnostic
+      label; do not use it for totals, ranking, buckets, alerts, or charts.
+- [x] Update the analytics contract and focused regression coverage.
+- [x] Restart the app and verify the corrected live task row plus automated tests.
+### Exact Codex Model Call Accounting 2026-09-22
+
+Goal: define one call as one actual model request/response and report exact
+per-call and per-chat token usage whenever Codex transcript usage records exist.
+
+Planned changes:
+
+- [x] Parse privacy-safe `token_usage_record` metadata from configured Codex
+      session transcripts, including response id, turn id, model, input,
+      cached-input, output, reasoning, and total tokens.
+- [x] Import one analytics row per model response and remove superseded
+      turn-level synthetic estimates for the same thread/turn.
+- [x] Track transcript file freshness so periodic imports rescan only changed
+      files after the initial migration.
+- [x] Expose call-count accuracy; show unknown instead of treating fallback
+      turn estimates as model calls.
+- [x] Update Mini/browser labels, detail behavior, durable contracts, and tests.
+- [x] Run the live migration, restart both apps, and verify the selected chat's
+      call count, total, and per-call average against transcript metadata.
+
+### Mixed Exact And Fallback Call Aggregation Fix 2026-09-22
+
+Goal: keep exact Codex call counts and per-call averages visible when the same
+chat or time bucket also contains fallback usage estimates.
+
+Planned changes:
+
+- [x] Count exact response-level rows independently from fallback usage events.
+- [x] Calculate `Observed / call` from exact-response tokens and exact calls.
+- [x] Preserve all valid usage events in `Observed total`.
+- [x] Add mixed exact/fallback regression coverage and verify the live API.
 
 ### Codex Attachment Chat Title Cleanup 2026-09-22
 
@@ -1563,3 +1661,26 @@ message includes attachment metadata.
 - [x] Add focused regression coverage and refresh existing imported names.
 - [x] Restart the app and verify the affected live row shows the real chat
       request instead of attachment metadata.
+
+### Observed Total Overcount Investigation 2026-10-25
+
+- [x] Reconcile the reported Mini row using project-owned analytics metadata
+      read-only and the app's chat reader; no external source files inspected.
+- [x] Verify 16 distinct exact responses across two user turns: 14 / 810838
+      tokens and 2 / 160343 tokens. Exact total: 971181; cached input: 909696;
+      uncached input: 56729; output: 4756. The displayed per-call average 60699
+      matches exact usage. Image-generator usage is unavailable separately.
+- [x] Identify an additional 77548-token fallback estimate with a quoted
+      `turn_id`, versus the unquoted ID on exact rows. It escapes the importer
+      equality-based supersession and raises Observed Total to 1048729.
+- [ ] If repair is requested, normalize telemetry identifiers, suppress
+      estimates already covered by exact responses regardless of import order,
+      repair affected project-owned rows, and add quoted-ID/import-order
+      regression coverage. Preserve legitimate estimates for uncovered turns.
+- Investigation only: application code and analytics data were not changed.
+
+### Mini refresh timeout, 2026-12-02
+
+- [x] Time Mini endpoints during import and compare persistent and fresh Codex launchers.
+- [x] Reopen the expired launcher, isolate analytics reads, and give Mini a separate analytics timeout.
+- [x] Verify the restarted Mini window and 28 consecutive live refresh cycles through a successful import. Slowest task read was 7.885 seconds; all cycles returned 14 rows and fresh account limits.

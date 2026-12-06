@@ -18,9 +18,17 @@ language preferences.
 - `gi коммит пуш` means the same as `gi пуш`.
 - `gi только пуш` means push existing local commits only; do not create a new
   commit for this command.
+- A project-local statement that the user normally creates commits is a default,
+  not a veto of these explicit commands. If a project instead unconditionally
+  forbids agent-created commits, follow that specific rule and report that
+  `gi пуш` cannot complete until the project rule changes. Do not advise a
+  manual commit followed by `gi пуш`: that command does not fall back to
+  push-only behavior.
 - Do not reinterpret `gi пуш` as a raw `git push`, a retry of a previous
-  terminal push, or a push-only command. Push-only behavior is reserved for
-  `gi только пуш`.
+  terminal push, or permission to skip eligible selected changes. Commit those
+  changes first; if none need a new commit, push existing outgoing commits after
+  Git safety checks. Do not create an empty commit or require `gi только пуш`
+  as a second command. That command always skips working-tree selection.
 - `gi пул` means fetch and pull the current branch only; do not switch branches,
   rewrite history, or pull from a different remote unless the user explicitly
   asks.
@@ -44,35 +52,136 @@ language preferences.
   migrations, version/changelog, and local instruction-kit metadata in sync.
 - Treat dirty worktrees as normal.
 - Do not revert user changes unless the user explicitly asks.
-- Keep changes scoped to the current task.
+- Keep changes scoped to the current task or the standalone command's scope.
+- A Git-finish command authorizes Git finalization, compact read-only inspection,
+  and proportionate verification of the resolved commit scope. It does
+  not authorize new product implementation, test-expectation rewrites, runtime
+  or service repair, dependency changes, broad cleanup, or other tracked-file
+  edits merely to make the worktree or verification clean.
+- Resolve commit scope in order: explicit user-selected paths/changes, the active
+  conversation task, then the standalone command's repository scope. With no
+  selected paths or active task, `gi commit`, `gi push`, and `gi commit push`
+  (including Russian aliases) select all current eligible tracked and untracked
+  changes in the verified repository. Apply this default in a new chat without
+  asking whether to include all changes solely because history is absent or the
+  dirty file count is large. Inspect the selected changes and briefly report
+  scope and exclusions before staging. Exclude secrets, prohibited content,
+  generated noise, and work explicitly reserved separately.
+  Never infer that all dirty files belong to an active task from similarity or
+  timestamps. Ask only when concrete
+  conflicting scope instructions or inseparable excluded changes prevent safe
+  selection. `gi only push` does not select working-tree changes.
+- Treat `gi push all`, `ги пуш всё`, `ги пуш все`, and equivalent commit or
+  commit/push forms as explicit repository-wide selection of eligible changes,
+  overriding the active-task default. Include staged, unstaged, untracked,
+  deleted, and pre-existing changes; do not silently restrict them to this
+  chat's edits. Preserve concrete separate-work reservations and report scope
+  conflicts. An ordinary push in a new chat uses the same repository scope
+  without narrower selection or an active task; old summaries alone do not
+  establish an active task. Keep ignored files, other repositories, worktrees,
+  and branches outside this selection. Safety exclusions still apply; this
+  modifier does not authorize force-push. `gi only push all` stays push-only.
 - Do not commit secrets, credentials, local databases, logs, or generated
   caches.
+- Keep rebuildable application builds, frontend bundles, installers, and
+  intermediate build output in dedicated ignored directories. Do not add,
+  stage, commit, or push them to source repositories without an explicit
+  approved project-specific exception. Keep source, required source assets,
+  manifests, lockfiles, build configuration, and build/packaging scripts
+  versioned. Follow `patterns/AGENTS_RUNTIME/09-build-and-install.md` for
+  output layout, tracked-output cleanup, and clean-checkout verification.
+- Exclude build output during Git finish, including already tracked output
+  changes; allow scoped index removals from authorized output cleanup.
+  Do not mistake generated code or database migrations for build
+  artifacts. Git finish alone does not authorize moving output, changing
+  build/deployment paths, or removing unrelated tracked files from the index;
+  complete that work during an authorized implementation/cleanup task.
+- Never add, stage, commit, or push content payloads such as LLM or other model
+  weights/checkpoints, photos, video, audio, datasets, archives, or similar
+  large binary artifacts. Keep them in project-approved artifact or object
+  storage outside Git. Commit only compact manifests, source URLs, checksums,
+  or retrieval instructions, and add project-local ignore rules that prevent
+  the prohibited content from being staged again. An exception requires the
+  user's explicit approval of the exact content and Git storage approach for
+  the current project.
 - Prefer `git diff --stat` and targeted file checks over full diff dumps.
+
+## Preserve Published Main-Branch History
+
+- Never rewrite published history or delete/recreate `master`, `main`, or the
+  default branch. This covers force flags (including leases), `+` refspecs,
+  mirror pushes and API/UI updates. Do not replace published commits after
+  amend/rebase/reset/filter. Ordinary finish/sync/repair requests grant no exception.
+- Treat a push request as authorization to fetch and integrate the current
+  branch's upstream before pushing; no pull request is required by this rule.
+  Preserve explicit project requirements for pull requests when present.
+- Fetch the actual destination. If upstream has new commits, pull/merge them:
+  fast-forward when possible, otherwise create a normal merge preserving both
+  histories. Use explicit `git pull --no-rebase` or fetch followed by merge so
+  local pull configuration cannot select rebase. For push-only requests, allow
+  only fast-forward integration; report a required merge commit as blocked by
+  that command's no-new-commits contract. Do not reset away either side, choose
+  wholesale ours/theirs, auto-stash unrelated work, or switch branches.
+  Stop on conflicts, obstructing local changes, failed fetch or uncertain target.
+- Require `git merge-base --is-ancestor <fetched-tip> <proposed-tip>` to succeed
+  before a normal push. A rejection never authorizes force or disabling
+  protections: inspect fresh remote state and repeat safe integration only if
+  the rejection was caused by incoming commits. Report other blockers.
+  Repair published mistakes through new commits or `revert` in the task scope.
+- Inspect effective host settings before claiming protection. Recommend blocking
+  force pushes, deletion and administrator bypass. Changing host settings requires
+  an explicit request for that repository; agent instructions do not enforce them.
 
 ## Finish Workflow
 
 Before any `gi коммит`, `gi пуш`, `gi коммит пуш`, or `gi только пуш` action:
 
-- inspect `git status --short`;
+- finish every task-scoped filesystem write first, including project-memory,
+  handoff, generated metadata, formatting, and verification-driven corrections;
+  do not create or update a tracked task artifact after staging or committing;
+- inventory the selection with `git status --short --untracked-files=all`;
+  inspect pre-existing staged changes as well as unstaged and untracked changes;
+- inspect untracked and unusually large files before staging and exclude
+  prohibited model/media/content payloads; add an ignore rule during Git finish
+  only when the payload was created by the active scoped task or the ignore
+  change was already authorized, otherwise leave it unstaged and report it;
 - inspect staged and unstaged changes with compact stats or targeted checks;
 - identify the current branch and configured remote;
-- keep user/unrelated changes out of the commit;
+- for a push, identify the upstream before staging or committing. If it is
+  absent, ask which remote branch to use and set tracking on the first push;
+  never infer the destination from another remote branch containing HEAD;
+- keep changes outside the resolved scope out of the commit; pre-existing user
+  changes are eligible under the standalone repository scope unless excluded;
 - stop and explain the blocker if scope is ambiguous, conflicts are present,
   secrets may be included, the project is not a git repository, no remote is
   configured for a push, or push fails.
+- Do not start a project-memory audit, feature work, or new product test cycle
+  solely because Git finish was requested. Implementation work completes its
+  own writeback and verification. Follow a more specific project-local
+  finish-time gate when one is expressly required; a failing gate does not
+  authorize unrelated code or test repairs, runtime deletion, or service
+  rebuilds/restarts.
 
 For `gi коммит`:
 
-- stage only scoped task changes;
+- stage all eligible changes in the resolved selection;
+- reconcile the staged diff against the selection, including deletions and
+  previously staged files; do not commit excluded staged changes or silently
+  reset the user's index;
 - create one commit using the configured commit-message language preferences;
 - do not push.
 
 For `gi пуш` and `gi коммит пуш`:
 
-- stage only scoped task changes;
-- create one commit using the configured commit-message language preferences;
-- if there are no scoped changes to commit, report that clearly instead of
-  running a push-only fallback;
+- stage all eligible changes in the resolved selection and reconcile the staged
+  diff against it before committing, including deletions and previously staged
+  files; do not commit excluded staged changes or silently reset the user's index;
+- when selected changes exist, create one commit using the configured
+  commit-message language preferences;
+- if no eligible selected changes need a new commit, still push existing
+  outgoing commits after inspecting them with the same Git safety checks;
+  do not create an empty commit or require a second push-only command;
+- if there is nothing to commit or push, report that the branch is current;
 - push the current branch to its configured upstream.
 
 For `gi только пуш`:
@@ -80,6 +189,28 @@ For `gi только пуш`:
 - do not stage files;
 - do not create a commit;
 - push only already committed local work on the current branch.
+
+After the last commit or push and before the success response:
+
+- run a final `git status --short --untracked-files=all` after the last filesystem mutation;
+- verify the resulting commit contains every eligible selected tracked and untracked
+  change, and for a push verify the local branch matches its configured
+  upstream;
+- distinguish pre-existing unrelated dirt from new task-scoped residue; never
+  claim a clean worktree merely because local and remote HEAD match;
+- report remaining changes grouped by directory and exclusion reason, with file
+  counts; identify individual paths for specific blockers or on request, while
+  keeping the full path inventory internally;
+  any eligible selected remainder makes the finish incomplete. For an expected
+  ignored file, explain the matching rule with `git check-ignore`; do not
+  force-add ignored files because the user requested all changes;
+- if a required task file was changed after the commit, do not silently leave
+  it behind or report full success: include it through the authorized finish
+  workflow before pushing, or report the exact uncommitted remainder and the
+  operation as incomplete;
+- do not mutate tracked task files after this final status check. If another
+  mutation becomes necessary, repeat verification and the applicable authorized
+  finish workflow before responding.
 
 ## Pull Workflow
 

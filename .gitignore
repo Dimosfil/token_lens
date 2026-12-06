@@ -21,3 +21,9 @@ tools/project-memory/semantic-corpus*.jsonl
 tools/summary/*.tmp
 tools/deploy/ftp.local.json
 tools/deploy/prod.local.json
+.codex/.gi-hook-state/
+.opencode/.gi-hook-state/
+.opencode/node_modules/
+tools/project-memory/devops.local.json
+tools/project-memory/game-modding.local.json
+.repowise/

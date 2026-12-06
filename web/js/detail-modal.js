@@ -131,19 +131,21 @@ function renderMeta(task) {
     el.innerHTML = "";
     return;
   }
+  const observedTokens = Number(task.log_total_tokens ?? task.total_tokens ?? 0);
   const stateTokens = Number(task.state_tokens_used || 0);
-  const totalTokens = Number(task.total_tokens || 0);
-  const stateMetric = stateTokens > 0 && stateTokens !== totalTokens
-    ? metric("Session state estimate", number(stateTokens))
+  const stateMetric = stateTokens > 0
+    ? metric("State counter (diagnostic)", number(stateTokens))
     : "";
+  const exactCalls = task.calls_exact !== 0 && task.calls_exact !== false && task.model_calls != null;
   el.innerHTML = [
     metric("Start", time(task.started_at)),
     metric("Finish", time(task.finished_at)),
-    metric("Calls", number(task.model_calls)),
-    metric("Total tokens", number(task.total_tokens)),
+    metric("Calls", exactCalls ? number(task.model_calls) : "-"),
+    metric("Usage events", number(task.usage_events ?? task.model_calls ?? 0)),
+    metric("Observed total", number(observedTokens)),
+    metric("Observed / call", exactCalls ? number(task.total_tokens_per_call) : "-"),
     stateMetric,
-    metric("Total / call", number(task.total_tokens_per_call)),
-    metric("Raw events", `${number(task.raw_event_calls)} / ${number(task.model_calls)}`),
+    metric("Raw events", `${number(task.raw_event_calls)} / ${number(task.usage_events ?? task.model_calls ?? 0)}`),
     metric("Models", joinList(task.models)),
     metric("Statuses", joinList(task.statuses)),
     metric("Thread", task.thread_name || task.thread_id),

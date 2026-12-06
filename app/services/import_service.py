@@ -9,6 +9,7 @@ from app.core.types import ImportStats
 from app.sources.base import UsageSource
 from app.sources.codex.adapter import CodexUsageSource
 from app.sources.codex.parser import MODEL_RE, first_match, parse_response_create_request, parse_response_event, parse_usage_row
+from app.sources.codex.session_usage import iter_session_usage_rows
 from app.sources.opencode.parser import parse_opencode_db_message, parse_opencode_jsonl_record
 from app.sources.opencode.reader import iter_messages_after, jsonl_file_size, max_message_rowid, read_jsonl_after
 from app.services.raw_log_retention import apply_raw_log_retention
@@ -16,6 +17,7 @@ from app.storage.connection import connect
 from app.storage.repositories import (
     get_opencode_import_state,
     get_codex_import_state,
+    get_codex_session_import_state,
     backfill_turn_request_payloads,
     backfill_raw_log_display_fields,
     backfill_turn_thread_names,
@@ -24,6 +26,7 @@ from app.storage.repositories import (
     latest_turn_source_log_id,
     set_latest_raw_log_id,
     set_codex_import_state,
+    set_codex_session_import_state,
     set_opencode_import_state,
     upsert_codex_threads,
     upsert_turn,
@@ -33,6 +36,64 @@ from app.storage.schema import init_db
 
 LOGGER = logging.getLogger("token_lens.import")
 OPENCODE_DB_ROWID_LOOKBACK = 100
+
+
+def import_codex_session_usage(
+    source: UsageSource,
+    target,
+    thread_names: dict[str, str],
+    thread_metadata: dict[str, dict],
+    prices: dict,
+    stats: ImportStats,
+) -> None:
+    session_usage_files = getattr(source, "session_usage_files", None)
+    if not session_usage_files:
+        return
+
+    previous_state = get_codex_session_import_state(target)
+    for path in session_usage_files():
+        try:
+            resolved_path = path.resolve(strict=True)
+            file_stat = resolved_path.stat()
+        except OSError:
+            continue
+        state_key = str(resolved_path)
+        fingerprint = (int(file_stat.st_size), int(file_stat.st_mtime_ns))
+        if previous_state.get(state_key) == fingerprint:
+            continue
+
+        exact_turns: set[tuple[str, str]] = set()
+        for row in iter_session_usage_rows(
+            resolved_path,
+            thread_names,
+            thread_metadata,
+            prices,
+        ):
+            stats.scanned += 1
+            upsert_turn(target, row)
+            exact_turns.add((row["thread_id"], row["turn_id"]))
+            stats.imported += 1
+
+        for thread_id, turn_id in exact_turns:
+            target.execute(
+                """
+                delete from turns
+                where source = 'codex'
+                  and thread_id = ?
+                  and turn_id = ?
+                  and (
+                    response_id like 'codex-estimate:%'
+                    or response_id like 'codex-usage:%'
+                  )
+                """,
+                [thread_id, turn_id],
+            )
+        set_codex_session_import_state(
+            target,
+            state_key,
+            fingerprint[0],
+            fingerprint[1],
+        )
 
 
 def repair_codex_usage_rows(target, thread_names: dict[str, str], prices: dict) -> int:
@@ -169,6 +230,14 @@ def import_usage_source(
             backfill_turn_request_payloads(target, request_payloads)
         if iter_rows_after and max_scanned_source_log_id:
             set_codex_import_state(target, max_scanned_source_log_id)
+        import_codex_session_usage(
+            source,
+            target,
+            thread_names,
+            thread_metadata,
+            prices,
+            stats,
+        )
         target.commit()
     finally:
         target.close()

@@ -10,6 +10,11 @@ from pathlib import Path
 MAX_DERIVED_THREAD_NAME_LENGTH = 96
 
 
+def session_files(path: str) -> list[Path]:
+    """Return configured Codex session/index JSONL files in stable order."""
+    return _session_index_paths(path)
+
+
 def load_thread_names(path: str) -> dict[str, str]:
     names: dict[str, str] = {}
     index_paths = _session_index_paths(path)

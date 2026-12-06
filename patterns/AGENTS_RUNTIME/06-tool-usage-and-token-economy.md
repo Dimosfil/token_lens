@@ -80,6 +80,27 @@
   dependencies, start services, rebuild indexes, call external APIs, read
   secrets, or inspect private paths outside the project root for this command
   unless the user explicitly approves that scope.
+- Treat `gi logic`, `ги логика`, and `gi logic <source> [focus]` as requests
+  to recover, document, or adapt project logic through GI project memory. With
+  no source, inspect the current project only and build or update the durable
+  logic map: core domain modules, workflow contracts, invariants, data flows,
+  integration boundaries, and verification evidence, preferably under
+  `tools/project-memory/specs/`. With an explicit URL, repository, or local
+  folder, first read the private-scope rules in
+  `patterns/AGENTS_RUNTIME/10-private-scope-and-missing-context.md`, state the
+  active project root and external source, then study only task-relevant
+  instructions, README/docs, manifests, project-memory specs, entry points, and
+  focused source modules. If the user supplies a focus term such as a component,
+  role, client, bot, worker, API, or workflow name, search for that focus before
+  broad scans. Extract portable behavior contracts and module responsibilities
+  before editing code; do not blindly copy another project's source, secrets,
+  generated artifacts, local config, or private data. If implementation is
+  requested or clearly implied, adapt the relevant logic into the current
+  project's architecture and configuration boundaries, update project memory
+  with the source/evidence mapping, and run the smallest documented checks that
+  cover the adopted behavior. If the requested source is a URL, prefer official
+  repository/docs pages and avoid crawling unrelated pages or downloading large
+  assets unless the user asks for that scope.
 - Do not read large files in full by default, including large `index.html`,
   bundled JS/CSS, logs, lockfiles, generated files, and build artifacts. Prefer
   targeted searches, heads, tails, or small line ranges, such as
@@ -95,10 +116,22 @@
   reapply only the intended small patch.
 - Search for specific symbols, paths, errors, or patterns before doing broad
   repository scans.
+- Before meaningful implementation, bug fixes, or refactoring, trace the
+  scenario and record a scoped source-backed mapping: scenario -> mechanism ->
+  contract owner -> change location -> verification. Correct causes at their
+  owner; use or extend existing mechanisms and justify bypasses. Follow the
+  gate in `patterns/ARCHITECTURE_AND_CODE_QUALITY.md` without extra approval or
+  broad audits.
 - Before changing a feature with a recorded workflow contract, read the
   contract and preserve its user-visible sequence, branches, background work,
   loading/error states, and verification guarantees unless the user explicitly
   changes the agreement.
+- When the user explicitly asks to work "by GI" or with equivalent strict
+  wording, treat project-memory writeback and verification as completion gates,
+  not optional cleanup. If meaningful behavior, workflow, data-model,
+  integration, observability, or architecture changes occur, update the relevant
+  durable project-memory specification in the same scoped batch before
+  finishing unless the user explicitly defers that update.
 - For non-trivial feature work, keep the feature idea, functional description,
   workflow contract, implementation plan, sprint breakdown, task breakdown,
   definitions of done, and verification linked together. Tasks do not replace
@@ -107,6 +140,8 @@
 - After meaningful work on a feature, workflow, business rule, data model, or
   architecture, update the relevant project-memory specification in the same
   scoped change. A handoff summary does not replace durable project memory.
+  For storage structure or shared product settings changes, follow the status
+  rule in `09-project-memory-operations.md`.
 - After a meaningful code or configuration batch, verify source-of-truth
   consistency across backend, frontend, tests, docs, generated examples, build
   metadata, and project-memory specs that can carry the same default, policy,
@@ -115,12 +150,13 @@
 - Do not print large logs. Prefer tails and targeted error searches.
 - For verification, count or query HTML elements programmatically instead of
   printing the whole HTML document.
-- Do not produce broad artifacts, such as zip archives, or run full check
-  matrices unless the user explicitly asks for that scope.
+- Do not produce broad artifacts, such as zip archives, unless the user asks
+  for that scope. Follow the authorization boundary in `15-verification.md`
+  for heavy verification runs.
 - Split multi-step R&D into separate tasks when later steps do not need the
   full previous reasoning trace.
-- Broader scans, longer logs, or larger check suites are acceptable for incident
-  debugging, explicit user requests, release checks, or unclear failures after
-  targeted searches.
+- Broaden targeted reads or log excerpts when needed for incident debugging,
+  explicit requests, release checks, or unresolved failures. Check-suite scope
+  remains subject to the mandatory completion gate.
 - Final responses should summarize only the changes, checks, and current status;
   do not restate the full investigation context.

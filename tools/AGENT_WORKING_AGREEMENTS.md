@@ -40,6 +40,12 @@
 - Do not revert user changes unless explicitly requested.
 - Treat dirty worktrees as normal.
 - If user changes affect the task, work with them.
+- Before meaningful implementation, bug fixes, or refactoring, apply the system
+  mechanism gate in `patterns/ARCHITECTURE_AND_CODE_QUALITY.md`. Record a scoped
+  scenario -> mechanism -> contract owner -> change location -> verification
+  mapping using current source. Correct the cause at its owner, reuse or extend
+  existing mechanisms, and justify bypasses with constraints, side effects,
+  and a removal/review condition. Verify behavior and related invariants.
 - Preserve recorded feature workflow contracts. If a feature has an agreed
   runtime workflow, loading order, branching state flow, background work, or
   user-visible guarantee, read that contract before changing the feature and
@@ -52,7 +58,33 @@
   `tools/project-memory/` as durable product/project specifications. For
   non-trivial feature, business-rule, data-model, integration, or architecture
   work, update the relevant project-memory specification in the same scoped
-  change.
+  change. Write it so another agent could rebuild the behavior on a different
+  language, framework, or platform. A handoff summary is not a substitute.
+- During such work, compare changed behavior with the relevant spec, source,
+  tests, and affected docs. Capture branches, failure handling, invariants, and
+  architecture decisions in focused specs, or confirm the existing spec covers
+  them, before the implementation task is complete. Git finish does not repeat
+  this product-contract audit.
+- Mark current, planned, and historical behavior clearly in affected specs;
+  support current-implementation claims with a last-check date and source or
+  test paths. When adding, renaming, moving, or retiring a spec, update its
+  project-memory index entry and verify the relative link in the same change.
+- Keep project documentation separate from project memory. Put overview,
+  user-visible functionality, stack, commands, operations, and troubleshooting
+  in `README.md`, `docs/`, or the runbook. Put algorithms, business rules,
+  workflow contracts, state machines, invariants, and verification guarantees in
+  project memory.
+- After any meaningful implementation, refactor, migration, or configuration
+  cleanup batch, verify that every touched layer uses the intended
+  source-of-truth for changed defaults, policies, workflows, contracts, or
+  interpretation rules. Check backend, frontend, tests, docs, generated
+  examples, build metadata, and project-memory specs as relevant; keep unrelated
+  files and generated noise out of the batch; and distinguish harmless
+  line-ending warnings from real `git diff --check` whitespace errors. Classify
+  the batch as refactor, development, verification, operation, migration,
+  configuration cleanup, or a named mix; do not hide behavior changes,
+  public-contract changes, service operations, or data migrations inside a
+  "refactor" label.
 - When this project depends on, researches, vendors, or regularly interacts with
   external repositories, cloned examples, services, libraries, documentation
   sites, or upstream tools, keep
@@ -62,19 +94,100 @@
   it when a connected project is added, removed, replaced, relocated, or
   materially changes role.
 
+## Secrets
+
+- Do not treat a credential pasted into chat as an automatic blocker for the
+  whole task. Warn once without repeating the value, recommend rotation, and
+  continue every independent task step that does not expose or unsafely persist
+  it. If an authenticated operation has no safe credential path, mark only that
+  operation blocked or unverified and continue the remaining work.
+- Use approved secret stores, environment references, or connector
+  authorization for authenticated operations. Never copy a pasted credential
+  into source, committed config, logs, project memory, task-manager payloads, or
+  later chat responses.
+
 ## Git
 
+- Preserve published history on `master`, `main`, and the repository's default
+  branch. Never force-push (including `--force-with-lease`), delete/recreate the
+  branch, or bypass this rule through refspecs, mirror pushes, APIs or host
+  settings. Before push, fetch and pull/merge upstream changes if needed,
+  preserving both histories; no pull request is required by this rule. Stop on
+  conflicts or obstructing local changes; verify fast-forward ancestry and push
+  normally, never retry with force. Repair with new commits or `revert`. Ordinary
+  sync/repair/push requests do not authorize rewriting. Follow
+  `patterns/GIT_WORKFLOW.md#preserve-published-main-branch-history`.
+- Keep rebuildable builds, frontend bundles, installers, and intermediate
+  output in dedicated ignored directories; exclude them from staging, commits,
+  and pushes to source repositories unless an exact project-specific exception
+  is explicitly approved. Keep source and build inputs versioned. Follow
+  `patterns/AGENTS_RUNTIME/09-build-and-install.md` for authorized output-layout
+  cleanup, index removal that preserves local files, and clean-checkout checks.
 - Default: the agent edits and verifies; the user reviews and commits.
+- This default permits agent commits on explicit GI Git-finish commands below.
+  If a project intentionally forbids all agent commits, state that exception
+  explicitly and report `gi пуш` as blocked rather than treating it as a
+  push-only command or asking the user to commit and retry it.
 - Treat `gi коммит`, `gi пуш`, `gi коммит пуш`, and `gi только пуш` as explicit
   git finish requests. `gi коммит` commits scoped current changes only; `gi пуш`
   and `gi коммит пуш` commit scoped current changes and push the current branch;
   `gi только пуш` pushes existing local commits without creating a new commit.
-  Do not reinterpret `gi пуш` as a raw `git push`, a retry of a previous
-  terminal push, or a push-only command; if there are no scoped changes to
-  commit, report that clearly instead of falling back to push-only behavior.
-  Inspect status, keep unrelated/user changes out, follow commit-message
+  Do not skip eligible selected changes by treating `gi пуш` as a raw push or
+  a retry of a terminal push. If no eligible selected changes need a new commit,
+  still push existing outgoing commits after compact Git safety checks; do not
+  create an empty commit or require a second push-only command. If nothing
+  needs committing or pushing, report that state.
+  Inspect status, keep changes outside the resolved scope out, follow commit-message
   preferences, and stop on ambiguous scope, missing remote, conflicts, secrets,
   or push failures.
+- For a branch without an upstream, obtain the intended remote branch before
+  staging or committing for a push, then set tracking on the first push. Do not
+  infer the target from another branch that happens to contain the same HEAD.
+- Resolve commit scope from explicit user-selected changes, then the active
+  conversation task. With neither, standalone `gi commit`, `gi push`, and
+  `gi commit push` (including Russian aliases) select the current repository's
+  eligible tracked and untracked changes, including pre-existing user changes.
+  Apply this command-defined scope in a new chat without asking whether to
+  include all changes solely because history is absent or many files are dirty.
+  Inspect and briefly report scope and exclusions before staging; exclude
+  secrets, prohibited content, generated noise, and work reserved separately.
+  Do not expand an active task from apparent file similarity. Ask only about
+  concrete conflicting scope instructions or inseparable excluded changes.
+  `gi only push` never selects working-tree files.
+- Treat `gi push all`, `ги пуш всё`, `ги пуш все`, and equivalent commit or
+  commit/push forms as explicit selection of all eligible current repository
+  changes, overriding the active-task default. Include staged, unstaged,
+  untracked, deleted, and pre-existing changes. Preserve concrete separate-work
+  reservations and report conflicts. Old summaries alone do not establish an
+  active task in a new chat. Keep safety exclusions and ignored files; do not
+  expand to other repositories, worktrees, branches, or force-push.
+  `gi only push all` remains push-only.
+- Inventory with `git status --short --untracked-files=all` and reconcile the
+  staged diff with the resolved selection before committing; do not commit
+  excluded staged changes or silently reset the user's index. Report remaining
+  changes grouped by directory and exclusion reason, with file counts; identify
+  individual paths for specific blockers or on request. Keep the full path
+  inventory internally.
+  Eligible selected residue means incomplete work. Explain expected ignored
+  files with `git check-ignore` instead of force-adding them.
+- Git finish does not authorize new implementation, test-expectation rewrites,
+  runtime-state deletion, dependency changes, service restart/rebuild, or broad
+  cleanup merely to make checks pass. Fix a verification failure only when the
+  scoped work caused it and the original task already authorizes the fix;
+  otherwise report the blocker and leave unrelated state unchanged.
+- Complete every task-scoped tracked write, including handoff and generated
+  metadata updates, before staging. After the last commit or push and the last
+  filesystem mutation, recheck `git status --short`; for pushes also verify the
+  local branch matches its configured upstream. HEAD equality alone does not
+  prove a clean worktree. Never report a complete clean finish while a new
+  task-scoped diff remains, and do not modify tracked task files after the final
+  check without repeating the authorized finish workflow and verification.
+- Treat `gi пул`, `gi pull`, and `ги пул` as explicit requests to fetch and pull
+  the current branch from its configured upstream. Inspect status, branch, and
+  upstream first. Resolve only obvious, low-risk conflicts where intent is clear
+  and user changes are preserved; if product judgment, unrelated changes,
+  secrets, or uncertainty are involved, stop and ask the user with concise
+  options.
 - Exception: after a successful `gi обновить` / `gi обновись`, commit and push
   only the resulting instruction-kit update changes when this project is a git
   repository with a configured remote. If unrelated/user changes, no remote,
@@ -84,6 +197,13 @@
 - Generated files policy: keep `data/`, logs, caches, virtual environments, and
   local agent memory databases out of commits.
 - Never commit secrets, credentials, local databases, logs, or caches.
+- Never add, stage, commit, or push content payloads such as LLM or other model
+  weights/checkpoints, photos, video, audio, datasets, archives, or similar
+  large binary artifacts. Keep them outside Git in project-approved artifact or
+  object storage; commit only compact manifests, source URLs, checksums, or
+  retrieval instructions. Inspect untracked and unusually large files before
+  staging and add project-local ignore rules for prohibited content. Require
+  explicit user approval for any exact project-specific exception.
 - Follow `tools/project-memory/git-preferences.json` for commit-message
   languages. English is primary; selected additional languages are included when
   the user explicitly asks the agent to commit.
@@ -126,6 +246,12 @@ or:
 - Apply the configured system or project language to progress updates, final
   answers, clarifying questions, user-facing explanations, agent-created task
   titles, task descriptions, task-manager updates, plans, and checklists.
+- Start final answers and direct user-facing explanations with the concrete
+  answer or decision whenever the user asked a question or needs an outcome.
+  Lead with `Yes`, `No`, `Exactly`, `Not yet`, the main conclusion, or the
+  requested status before caveats, evidence, context, or implementation
+  details. Put nuance and supporting detail after the direct answer so the user
+  can decide whether to keep reading.
 - For task titles, descriptions, and task-manager updates, treat the first
   configured task language as the main language. If exactly one task language is
   configured, write task text only in that language. If multiple task languages
@@ -216,6 +342,49 @@ or:
   dependency edges, and optional vectors only as a complementary semantic layer.
   Verify current source files before editing because generated indexes can be
   stale.
+- Use `gi sql` and `gi vector` as inspection commands for project-memory
+  retrieval metrics and activation limits. Report current counts, readiness,
+  staleness, and recommendations; do not deploy heavy databases or external
+  services by default.
+- Use `gi refactor`, `gi рефактор`, or `ги рефактор` for a full current-project
+  refactor under all applicable GI rules. Read local instructions, contracts,
+  manifests, project memory, and tests first; create a concise plan; then work
+  in small verifiable batches that preserve user-visible behavior unless the
+  user explicitly changes it. Cover architecture boundaries, configuration
+  boundaries, hard-code removal, development-tool/product separation,
+  SOLID/DRY/clean-code concerns, duplicated business logic, contracts, tests,
+  project-memory updates, and cross-layer source-of-truth consistency. Ask
+  before destructive operations, data migrations, public API or storage
+  contract changes, dependency replacements, formatting-only churn, or
+  private/external paths. Keep structural refactor work separate from
+  development work such as new behavior, validation, observability,
+  integrations, runtime flows, or new public contracts; label verification and
+  service operations separately too.
+- Use `gi build`, `gi собрать`, `ги билд`, `ги собрать`, and `gi rebuild` for
+  the current project/application build or rebuild only, such as producing a
+  release/upload-ready `dist/`, executable, package, or documented build
+  artifact. These commands do not upload, publish to production, or produce an
+  installer unless the project-local build contract explicitly says so. Use
+  `gi tools rebuild` /
+  `gi rag rebuild` only for a confirmed full rebuild of the current project's
+  configured GI/RAG project-memory retrieval system. Use node forms such as
+  `gi tools rebuild sql`, `gi tools rebuild chunks`, `gi tools rebuild vector`,
+  and `gi tools rebuild evals` for scoped GI/RAG rebuilds.
+  During `gi обновить`, migrations that change RAG rules, indexers, chunking,
+  embedding metadata, or retrieval adapters must leave affected rebuild state
+  stale until the documented rebuild and status checks succeed.
+- Treat `gi prod`, `gi production`, `gi прод`, and `ги прод` as production
+  service publication requests only for online services connected to real
+  remote APIs. Normal development, refactors, tests, cleanup, formatting, and
+  `gi restart` use the development checkout/service and must not edit, reset,
+  stop, or test inside the production service folder. For `gi prod`, read the
+  project-local production contract, build or prepare the documented
+  development artifact, sync only approved files into the production folder,
+  preserve production-local secrets, config, databases, logs, caches, sessions,
+  webhook/API state, and service manager files, then restart/reload/switch over
+  and verify only through documented commands. If the production folder,
+  include/exclude rules, health check, or rollback path is missing, ask one
+  concise question instead of guessing.
 - Keep `gi` command responses scoped to the shared instruction-kit command. Do
   not resume an older product task after a `gi` command unless the user
   explicitly asks.
@@ -350,7 +519,38 @@ or:
 - Treat `gi тест-план` and `gi test plan` as requests to inspect local project
   test commands and produce a compact verification plan for the current feature,
   bug fix, or release check. Plan first; run checks only when the user asks or
-  when the current task already requires verification. Verify exact commands,
+  when the current task already requires verification.
+- Treat `gi test` / `ги тест` as information about the tester and local scenarios,
+  settings, prerequisites, and gaps; do not execute or mutate runtime state.
+- Treat `gi test start` / `ги тест старт` as execution of the selected local
+  scenario. `gi test task` / `ги тест таск` selects its workload without running.
+  Follow `patterns/AGENTS_RUNTIME/09-testing.md` for authorization, evidence,
+  checkpoint/resume, restoration, and completion states. Projects own scenario
+  modes, settings, links, roles, inputs, commands, and artifact locations.
+- Include content entry when the selected test needs it: resolve authorized
+  material or permitted synthetic inputs, validate case/field mapping, confirm
+  acceptance, and track introduced content through cleanup/restoration. Keep
+  content values and source paths local; do not invent real IDs or links.
+- Use `gi full test`, `gi release test`, or `gi system test` for full-system
+  verification, following `patterns/AGENTS_RUNTIME/09-full-testing.md` as well.
+  Apply full-system resets only to that flow; an observational scenario uses
+  its own state contract. Old evidence and mocked/partial checks do not prove
+  a fresh live full-system run.
+- For verification plans and smoke checks, confirm exact CLI flags, ports,
+  routes, methods, JSON payload fields, and required environment variables from
+  current local instructions, manifests, config, or source code. Summaries and
+  old chat snippets are evidence, not authoritative command contracts.
+- Treat `gi install`, `gi инсталл`, `ги инсталл`, and clear typo variants as
+  build-and-installer requests. The task is complete only after the packaging
+  command runs and a current installer artifact is produced or explicitly
+  verified; restore/build/test alone are preliminary checks. Default to a
+  Windows installer when no platform is named. If the user or local packaging
+  contract names macOS, iOS, Android, Linux, or another platform, use that
+  platform's documented packaging contract and ask one concise question when it
+  is missing or ambiguous. Keep platform-specific build instructions, packaging
+  configs, signing notes, verification notes, and installer artifacts in
+  separate project-local platform folders or per-platform artifact manifests.
+- Verify exact commands,
   flags, ports, routes, health endpoints, payload fields, and environment
   variables from current local instructions, runbooks, manifests, config entry
   points, or source before recommending or running checks.
@@ -360,12 +560,15 @@ or:
   concise question if reset paths or commands are not documented.
 - Treat a first message that points to a shared instruction library as an
   instruction bootstrap, not as a request to add that library as a dependency.
-- Treat `init <source>`, `инит <source>`, `инициализируй <source>`, and
-  `инит правила <source>` as shared-instruction bootstrap/startup requests when
-  the source points to a known `general-instructions` checkout, cache,
-  canonical repository, or `GENERAL_INSTRUCTIONS_HOME`; do not reinterpret those
-  forms as `git init`, project creation, folder creation, package init, or
-  virtualenv setup unless the user explicitly names that action.
+- Treat `gi init <source>`, `init <source>`, `инит <source>`,
+  `инициализируй <source>`, and `инит правила <source>` as shared-instruction
+  bootstrap/startup requests when `<source>` points to the canonical
+  `https://github.com/Dimosfil/general-instructions.git` repo, the shorter
+  `Dimosfil/general-instructions.git` GitHub form, a Markdown link to either
+  form, a local checkout/cache, or another known `general-instructions` source.
+  Never reinterpret these forms as `git init`, git remote replacement, folder
+  creation, OpenCode setup, project creation, `npm init`, or `python -m venv`
+  unless the user explicitly names that action.
 - If the user asks to update from a shared instruction library and this project
   has no `tools/project-memory/instruction-kit.json`, treat that as first-time
   instruction bootstrap/init.
@@ -484,8 +687,10 @@ or:
 - Treat task-manager configuration as project-local state.
 - Store only the manager name or `service_id` plus non-secret project
   preferences in project memory.
-- Resolve task-manager runtime URLs through GI config-service by service id;
-  do not store, guess, or copy API endpoints from old notes or other projects.
+- Resolve task-manager runtime URLs through GI config-service by service id only
+  when project config-service integration is enabled; do not store, guess, or
+  copy API endpoints from old notes or other projects. If integration is
+  disabled, manager-backed commands stop and point to `gi config on`.
 - If a configured manager id is missing from config-service, stop with a concise
   blocker instead of falling back to port scans or stale task-manager memory.
 - Before posting plans or starting sprint work, read the manager guide when
@@ -520,6 +725,11 @@ or:
 
 ## Verification
 
+- Complete required checks and the enabled final review internally before one
+  final response. Do not send a provisional final, expose successful review
+  reminders or repeat an unchanged result after routine review. Use Markdown
+  without raw HTML; summarize large file inventories by count, directory and
+  reason, retaining requested detail and specific blockers.
 - Reread edited files after changes.
 - Run the fastest relevant check first.
 - Record checks run and failures in the handoff summary.

@@ -25,9 +25,11 @@ from app.sources.opencode.parser import (
 )
 from app.storage.connection import connect
 from app.storage.repositories import (
+    get_codex_session_import_state,
     get_opencode_import_state,
     insert_raw_log,
     latest_raw_log_id,
+    set_codex_session_import_state,
     set_latest_raw_log_id,
     set_opencode_import_state,
     upsert_turn,
@@ -420,6 +422,17 @@ class StorageRepositoryTests(unittest.TestCase):
             "last_jsonl_offset": 345,
             "last_jsonl_size": 678,
         })
+
+    def test_codex_session_import_state_round_trips(self):
+        self.assertEqual(get_codex_session_import_state(self.con), {})
+
+        set_codex_session_import_state(self.con, "session-a.jsonl", 123, 456)
+        self.con.commit()
+
+        self.assertEqual(
+            get_codex_session_import_state(self.con),
+            {"session-a.jsonl": (123, 456)},
+        )
 
 
 if __name__ == "__main__":

@@ -47,6 +47,7 @@
   <nav class="workspace-tabs" aria-label="Data source views">
     <button class="workspace-tab is-active" type="button" data-tab-target="codex" aria-selected="true">Codex</button>
     <button class="workspace-tab" type="button" data-tab-target="opencode" aria-selected="false">OpenCode</button>
+    <button class="workspace-tab" type="button" data-tab-target="diagnostics" aria-selected="false">Диагностика</button>
   </nav>
 
   <main id="codexTab" data-tab-panel="codex opencode">
@@ -111,8 +112,8 @@
               <th>Chats</th>
               <th>Models</th>
               <th>Calls</th>
-              <th>Total / call</th>
-              <th>Total</th>
+              <th>Observed / call</th>
+              <th>Observed total</th>
               <th>Input</th>
               <th>Cached</th>
               <th>Non-cached</th>
@@ -133,7 +134,7 @@
               <th>Chat / task</th>
               <th>Models</th>
               <th>Calls</th>
-              <th>Total / call</th>
+              <th>Observed / call</th>
               <th>Event/log total</th>
               <th>Input</th>
               <th>Cached</th>
@@ -150,9 +151,20 @@
     </section>
 
     <section class="panel">
-      <h2>Топ запросов по total tokens</h2>
+      <h2>Топ сессий по observed total</h2>
       <div id="topTurns" class="top-list"></div>
     </section>
+  </main>
+
+  <main id="diagnosticsTab" data-tab-panel="diagnostics" hidden>
+    <section class="panel diagnostics-intro">
+      <div>
+        <h2>Состояние сервисов и источников</h2>
+        <p>Здесь собраны повторяющиеся ошибки API, импорта и Codex app-server. Сохраняются только безопасные метаданные.</p>
+      </div>
+      <button id="diagnosticsRefresh" type="button">Обновить диагностику</button>
+    </section>
+    <section id="diagnosticsContent"></section>
   </main>
 
   <dialog id="detailDialog" class="detail-dialog">
@@ -231,8 +243,8 @@
               <th>Проект / задача</th>
               <th>Models</th>
               <th>Calls</th>
-              <th>Total / call</th>
-              <th>Total</th>
+              <th>Observed / call</th>
+              <th>Observed total</th>
               <th>Input</th>
               <th>Cached</th>
               <th>Non-cached</th>
@@ -248,6 +260,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="/app.js?v=20260717-1"></script>
+  <script type="module" src="/app.js?v=20260922-1"></script>
 </body>
 </html>

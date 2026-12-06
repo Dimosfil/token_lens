@@ -23,6 +23,21 @@ artifact, evidence, output, data, or docs-asset location and keep only compact
 summaries, manifests, checksums, or links here when they are needed for a
 decision, behavior contract, failure, or verification result.
 
+Likewise, do not put product material in `tools/` by default. `tools/` is for
+durable development and agent tooling such as scripts, adapters, bootstrap
+commands, deployment helpers, verification helpers, agent-memory tooling, and
+redacted examples or manifests. Product runtime/source packages, product plugin
+implementations, product tests, full product documentation, product outputs,
+and selected-run artifacts need the project's normal source, test,
+documentation, output, evidence, data, build, release, or docs-asset locations.
+
+Executable file type does not make a script durable tooling. Keep single-task
+research probes, exploratory scripts, ad hoc collectors, and throwaway
+diagnostics out of `tools/`, `tools/research/`, `tools/probes/`, and similar
+subtrees. Prefer inline execution or the project's documented ignored
+scratch/temp location outside `tools/`; remove the temporary script after use
+and preserve only required evidence in its normal artifact location.
+
 Write project-memory documents so another agent could rebuild the project on a
 different language, framework, platform, or UI stack and preserve the same
 behavior. Code is the current implementation; project-memory specifications are
@@ -43,9 +58,37 @@ tools/project-memory/
 
 Split documents by meaning. Keep feature algorithms, business logic,
 architecture contracts, and implementation mapping searchable as separate
-focused files instead of one giant document. Keep user-facing functionality,
-stack, commands, and operations in project documentation unless a compatibility
-path is explicitly linked.
+focused files instead of one giant document.
+
+Keep a short link for each active specification in this README, or point to the
+project's canonical spec index. When a spec is added, renamed, moved, or
+retired, update that index in the same change and check its relative links.
+Label implemented, planned, and historical behavior in specs when they could
+be confused. For current-implementation claims, record the last check date and
+source or test paths; dates alone do not prove the claim.
+
+Keep specs concise and current. Revise the relevant contract when behavior
+changes; do not append a transcript of every task. Link to source, tests, docs,
+and evidence rather than copying their full contents here. Generated SQLite or
+vector indexes may help retrieval as the project grows, but the reviewable
+contracts remain focused Markdown files.
+
+Keep the current technology stack in project documentation. For compatibility,
+GI-enabled projects may keep the stack inventory at:
+
+```text
+tools/project-memory/specs/technology-stack.md
+```
+
+If the project uses another canonical file such as `docs/technology-stack.md`,
+link to it instead of maintaining two independent stack descriptions. Record
+verified languages, runtimes, frameworks, package managers, build/test tools,
+storage, external services, commands, evidence paths, and open gaps. Update it
+when stack components are added, removed, upgraded, replaced, or materially
+reconfigured.
+
+Keep user-facing functionality, stack, commands, and operations in project
+documentation unless a compatibility path is explicitly linked.
 
 Keep a connected-projects register when this project depends on, researches,
 vendors, or regularly interacts with external repositories, cloned examples,
@@ -76,6 +119,14 @@ Rebuild it from git tracked repository content:
 ```powershell
 python .\tools\project-memory\build_project_memory_index.py rebuild
 ```
+
+When the user reports a recurring agent-rule failure or asks for such bugs to be
+logged, add a compact entry to the shared library's
+`updates/USER_REPORTED_AGENT_BUG_LOG.md` when available, or to the local
+instruction-updates folder as intake when it is not.
+
+Prefer the `updates/` folder in an available checkout/cache of the canonical
+shared-instruction source repo when this repository is being maintained:
 
 Check index size:
 
@@ -159,6 +210,25 @@ are ignored and should be rebuilt from tracked source files.
 The generated Chroma index under `tools/project-memory/vector-index/chroma` is
 ignored and can be rebuilt from `semantic-corpus.jsonl`.
 
+## Optional Code Intelligence
+
+Keep project memory authoritative for requirements, workflows, decisions,
+business rules, exact project metadata, and durable notes. For deeper symbol,
+call/dependency, Git-risk, or code-health evidence, configure the optional
+`code_intelligence` section in `rag-system.json` and use:
+
+```powershell
+python .\tools\project-memory\code_intelligence.py status
+python .\tools\project-memory\code_intelligence.py route "who calls this symbol?"
+python .\tools\project-memory\code_intelligence.py invoke context MySymbol
+```
+
+Keep the provider disabled until it is separately installed, indexed, and
+verified. Only allowlist read-only MCP tools, keep generated indexes ignored,
+and verify provider results against current source. Repowise is the first
+tested adapter, not a hard dependency. Follow
+`patterns/CODE_INTELLIGENCE_ADAPTERS.md`.
+
 ## Activation Limits And Diagnostics
 
 Start with Markdown specifications and targeted search. Use generated databases
@@ -193,3 +263,71 @@ count, index path, freshness caveats, and readiness.
 Use `gi tools rebuild evals` or `gi rag rebuild evals` to run the configured
 RAG checks without rebuilding source indexes. A failing eval means retrieval may
 still be structurally present but not yet trustworthy for that kind of question.
+
+## Suggested Files
+
+- `pending-tasks.md`: active project-wide plans and multi-step work.
+- `STUDY_PLAN.md`: roadmap for understanding the project.
+- `git-preferences.json`: commit-message language preferences.
+- `system-preferences.json`: agent user-facing working language preferences.
+- `verification-preferences.json`: optional final task-result review setting;
+  configure with `ги проверка` (On/Off/Cancel). Default: enabled. This controls
+  the additional review after execution, not required project checks.
+- `rag-system.json`: RAG source, exclusion, retrieval, context-packet, and
+  writeback configuration.
+- `architecture-migrations.md`: major architecture rewrites, platform moves,
+  framework replacements, and storage/service/routing migrations.
+- `specs/`: platform-neutral feature, business-rule, data-model, and
+  integration-contract specifications.
+- `specs/integration-contracts/connected-projects.md`: register of external
+  repositories, services, libraries, docs, tools, and sibling workspaces.
+- `retrieval-evals.json` or `semantic-retrieval-evals.md`: small eval set for
+  keyword, semantic, and hybrid retrieval quality.
+- `rag_check.py`: optional health and retrieval eval runner.
+- `code_intelligence.py`: optional provider-neutral MCP bridge for symbol,
+  dependency, risk, and health evidence.
+- `build_chroma_index.py`: optional local Chroma adapter when semantic
+  retrieval is enabled.
+- `NOTES.md`: reviewable export of durable notes from local agent memory.
+- `architecture.md`: verified architecture notes.
+- `decisions.md`: durable decisions and rationale.
+- `known-issues.md`: recurring bugs, caveats, and workarounds.
+
+Avoid folders such as `evidence/`, `photos/`, `outputs/`, `runs/`, `exports/`,
+or `builds/` inside project memory unless the project has explicitly defined
+them as small, reviewable manifests rather than raw artifact storage.
+
+## Task Planning
+
+For analysis, refactoring, migration, or multi-step implementation tasks, keep a
+concise checklist in `pending-tasks.md` or a dedicated task plan in this folder.
+
+Include:
+
+- goal
+- planned changes
+- execution order
+- risks or dependencies
+- verification steps
+
+Update progress as meaningful steps complete. Keep plans task-relevant and avoid
+full diffs, large logs, generated outputs, secrets, credentials, or private
+production data.
+
+## Rule
+
+If a future agent would waste time rediscovering the same fact, write it down.
+
+## GI Instruction Kit Contracts
+
+- [Accepted instruction-kit updates](specs/instruction-kit-auto-update.md)
+- [Scope authorization and verification](specs/authorization-and-verification.md)
+- [Build output policy](specs/build-output-policy.md)
+- [Git completion](specs/git-finish.md)
+- [Optional code intelligence](specs/integration-contracts/code-intelligence.md)
+- [OpenCode GI lifecycle](specs/integration-contracts/opencode-gi-lifecycle.md)
+- [Unity MCP routing](specs/integration-contracts/unity-mcp-routing.md)
+- [Project tester](specs/project-tester.md)
+- [Raw log body maintenance](specs/raw-log-maintenance.md)
+- [System mechanism and responsibility](specs/system-mechanism-gate.md)
+- [Task completion review](specs/task-completion-review.md)

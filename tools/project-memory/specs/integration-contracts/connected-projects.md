@@ -12,15 +12,20 @@ access.
 - Role in Token Lens: provides the copied local instruction kit used by
   `gi start`, `gi обновить`, command handling, RAG startup, and project-memory
   workflows.
-- Local folder: configured source cache outside this repository; resolve it
-  through `tools/project-memory/instruction-kit.json`.
+- Local folder: the checker resolves its source from kit metadata or an
+  explicitly selected checkout. The checkout used to update Token Lens can
+  be kept under ignored `data/`.
 - Canonical Git URL: `https://github.com/Dimosfil/general-instructions.git`.
 - Service IDs or runtime endpoints: none.
 - Source of truth: upstream Git history, `VERSION.md`, and ordered migrations.
 - Data/API contract: Token Lens copies accepted instruction files and records
   applied migration IDs only after local file changes are applied and verified.
 - Safe commands: `.\tools\check-instruction-kit-updates.ps1` for status, then
-  project-local `gi обновить` semantics for applying migrations.
+  project-local `gi обновить` semantics for applying migrations. See
+  [Instruction Kit Automatic Updates](../instruction-kit-auto-update.md).
+- Host hooks are project-local. Codex trust and live OpenCode plugin loading
+  are verified separately from installation. Optional code intelligence
+  stays disabled until a provider is configured and reviewed.
 - Privacy boundaries: do not copy Token Lens private data, local databases,
   logs, generated indexes, secrets, or unrelated working-tree changes into the
   shared instruction source.
@@ -99,6 +104,20 @@ access.
 - Status: active.
   Reason retained: lets Token Lens show live Codex subscription/account budget
   alongside local token analytics without mixing the two data sources.
+
+## Codex Account Token Activity
+
+- Codex App Server exposes the read-only `account/usage/read` method through
+  the configured launcher and its existing ChatGPT sign-in. The documented
+  `dailyUsageBuckets` field can be absent. When present, each bucket contains
+  `startDate` and `tokens`. [App Server documentation](https://learn.chatgpt.com/docs/app-server#7-token-usage-chatgpt)
+- For reconciliation, use dates available in both sources and report missing
+  buckets separately. Compare the account-profile totals with imported local
+  Codex usage as distinct measurements. The web dashboard's metric and scope
+  require independent verification.
+- A read-only reconciliation confirmed daily buckets are available through
+  the launcher. Keep private usage values and account identifiers out of
+  project memory.
 
 ## OpenCode Local Usage Sources
 

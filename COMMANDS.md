@@ -1,75 +1,117 @@
 ﻿# Token Lens GI Commands
 
-This is the compact local command index for agent chat commands. These are not
-PowerShell commands unless a command explicitly points to a script path.
+Compact command index for the GI kit installed in Token Lens.
 
-Before executing any state-changing `gi ...` / `ги ...` command, read the
-current project's `AGENTS.md` loading contract and every routed
-`patterns/AGENTS_RUNTIME/` module for that command. If a routed module is
-missing, stop and report the missing path instead of acting from memory.
+`gi ...` and `ги ...` are chat commands for an agent, not PowerShell commands.
+When a command must be run literally in PowerShell, this file shows the real
+script path.
 
-For `gi restart`, `gi reboot`, `gi docker`, `ги рестарт`, `ги ребут`,
-`ги докер`, and equivalent aliases, read
-`patterns/AGENTS_RUNTIME/09-project-operation-commands.md` before any process
-inspection, Docker build, stop, start, or success report.
+## Agent Execution Guard
 
-Before any `gi` command writes files, verify that the active project root and
-target identity match the current request. If the request appears to target
-another product, repository, or absolute path outside the current root, stop and
-warn the user unless the current message explicitly authorizes that exact
-external path and action.
+- For a specific GI command, do not load this whole index as the execution
+  contract. Run `tools/get-gi-context.ps1 -CommandText "<user command>"` and
+  follow only the returned update status, contract, and mandatory context.
+- The resolver uses `config/gi-command-routes.json`, selects the longest matching
+  alias, and prints the selected files in one bounded context packet.
+- `gi help`, `ги хелп`, `gi commands`, and `ги команды` may use this file as the
+  user-facing command list.
+- State-changing commands must not run from memory. If the resolver, route
+  manifest, or a mandatory routed file is missing, stop and report that exact
+  path.
+- Before any filesystem write, verify that the active project root and target
+  identity match the user's request.
 
-`gi help`, `gi хелп`, `ги help`, `ги хелп`, `gi commands`, `gi команды`, and
-`ги команды` are read-only help requests. They show this command list without
-running startup restore, resuming old work, calling task managers, mutating
-files, or executing any listed command.
+## Chat Command Index
+
+| Command family | Purpose |
+| --- | --- |
+| `gi help`, `ги хелп`, `gi commands`, `ги команды` | Show this compact command index. |
+| `gi custom [name]`, `ги кастом [имя]` | List or select an API integration registered in this project for the current chat. |
+| `gi ошибка`, `ги ошибка`, `gi error` | Record evidence for a suspected reusable GI rule problem. |
+| `gi ошибка фикс`, `ги ошибка фикс`, `gi error fix` | Repair an accepted GI rule problem end to end. |
+| `gi init <source>`, `инит <source>` | Bootstrap GI instructions from the canonical repository or a local checkout. |
+| `gi start`, `ги старт`, `gi restore` | Restore minimum project context and accept the current task. |
+| `gi summary`, `gi саммари` | Write a thematic handoff summary. |
+| `gi language`, `gi язык`, `ги язык` | Configure project, commit, and task language choices. |
+| `gi project language`, `gi проект язык` | Configure project working-environment languages. |
+| `gi commit language`, `gi коммит язык` | Configure commit-message languages. |
+| `gi system language`, `gi систем язык` | Configure agent response languages. |
+| `gi проверка`, `ги проверка`, `gi verification`, `gi check` | Choose On/Off/Cancel for result, link, and fact review after task execution. |
+| `gi sql`, `gi sqlite`, `gi vector` | Inspect structured or semantic project-memory readiness. |
+| `gi info`, `ги инфо` | Find or build project purpose, visible functionality, workflows, and stack overview. |
+| `gi stack`, `ги стек` | Find or build the verified technology-stack inventory. |
+| `gi logic [source] [focus]`, `ги логика ...` | Recover, document, or adapt project logic. |
+| `gi mod`, `ги мод`, `gi mod path <path>` | Prepare game-modding context and selected game path. |
+| `gi build`, `gi rebuild`, `ги билд`, `ги ребилд` | Build or rebuild the current project artifact. |
+| `gi tools rebuild ...`, `gi rag rebuild ...` | Rebuild the configured GI/project-memory/RAG layer. |
+| `gi refactor`, `ги рефактор` | Refactor the current project in verified batches. |
+| `gi config`, `gi config on/off` | Inspect or toggle project config-service integration. |
+| `gi config service ...` | Configure service discovery or app self-registration. |
+| `gi prod`, `ги прод` | Publish a documented development version to its production service target. |
+| `gi set devops`, `gi devops`, `ги девопс` | Mark the current project as deploy-infrastructure owner. |
+| `gi deploy <method-or-path>`, `ги деплой ...` | Deploy through the selected documented method or gateway. |
+| `gi ftp ...`, `ги фтп ...` | Configure or run the documented FTP/SFTP gateway flow. |
+| `gi restart`, `gi reboot`, `ги рестарт`, `ги ребут` | Start or restart every documented project application. |
+| `gi docker`, `ги докер` | Rebuild when needed and restart the documented Docker runtime. |
+| `gi first test`, `gi первый тест` | Reset documented first-run state and verify first launch. |
+| `gi default`, `gi defaults`, `ги дефолт` | Restore documented project defaults safely. |
+| `gi install`, `gi инсталл`, `ги инсталл` | Build and verify an installer artifact. |
+| `gi tm`, `gi manager` | Inspect the configured task manager. |
+| `gi manager test`, `gi tm test` | Verify the configured task-manager contract. |
+| `gi active task`, `gi next task` | Get executable work from the configured task manager. |
+| `gi add sprint`, `gi create sprint` | Create a visible Sprint/Cycle. |
+| `gi plan`, `gi план`, `gi post plan` | Send the current plan to the configured task manager. |
+| `gi start sprint`, `gi старт спринт` | Start the active manager-backed Sprint/Cycle. |
+| `gi local sprint`, `gi sprint local` | Run a local checklist without task-manager mutation. |
+| `gi test plan`, `gi тест-план` | Build a verification plan from current contracts. |
+| `gi test task`, `ги тест таск` | Select the active project-local test scenario or workload. |
+| `gi test`, `ги тест` | Explain the tester, local scenarios, settings, required content, prerequisites, and gaps without running. |
+| `gi test start`, `ги тест старт` | Run the selected local scenario and save evidence/checkpoints; verify restoration. |
+| `gi full test`, `gi release test`, `gi system test` | Run documented full-system verification. |
+| `gi git summary`, `gi гит-обзор` | Summarize the latest commit without a full diff. |
+| `gi commit`, `gi коммит` | Commit scoped changes. |
+| `gi push`, `gi пуш`, `ги пуш`, `gi commit push` | Commit and push selected/task changes; without a task, all eligible current repository changes. |
+| `gi push all`, `ги пуш всё`, `ги пуш все` | Commit and push all eligible current repository changes, overriding the active-task default. |
+| `gi only push`, `gi только пуш` | Push existing commits without creating one. |
+| `gi pull`, `gi пул` | Fetch and pull the current branch. |
+| `gi update`, `gi обновить`, `gi обновись` | Apply accepted instruction-kit migrations. |
+
+For commit/push commands, if no eligible selected changes need a new commit,
+push existing outgoing commits after Git safety checks; do not create an empty
+commit or require a second command. Report each excluded remaining changed path.
+
+If a command needs a required parameter and the current message does not provide
+it, the routed contract decides whether the agent can infer it or must ask one
+short question.
+
+## Literal PowerShell Helpers
+
+These are terminal commands rather than chat commands:
+
+```powershell
+.\tools\agent-start.ps1
+.\tools\get-gi-context.ps1 -CommandText "gi start"
+.\tools\resolve-gi-command.ps1 -CommandText "gi start"
+.\tools\check-instruction-kit-updates.ps1
+.\tools\select-project-language.ps1
+.\tools\select-git-commit-languages.ps1
+.\tools\select-system-language.ps1
+.\tools\select-task-verification.ps1
+```
+
+Detailed historical command wording remains available to maintainers in
+`patterns/GI_COMMAND_CONTRACTS.md`. Runtime execution uses the route manifest
+and routed policy modules as the authoritative context packet.
+
+## Token Lens Commands And Options
 
 | Command | Description |
 | --- | --- |
-| `gi help`, `ги хелп`, `gi commands`, `ги команды` | Show this local command list. |
-| `gi обновить`, `gi обновись` | Apply accepted instruction-kit migrations. |
-| `gi start`, `gi restore` | Restore minimal project context and ask for the current task. |
-| `gi summary`, `gi саммари` | Write a thematic handoff summary under `tools/summary/`. |
-| `gi language`, `gi язык` | Configure project language preferences. |
-| `gi commit language`, `gi коммит язык` | Configure commit-message language preferences. |
-| `gi system language`, `gi систем язык` | Configure user-facing agent response language. |
-| `gi sql`, `gi sqlite` | Inspect SQLite/FTS project-memory readiness and metrics. |
 | `gi trim raw bodies`, `gi clean raw bodies` | Clear only old `raw_logs.feedback_log_body` outside the current month, then `VACUUM`. |
-| `gi vector` | Inspect semantic/vector retrieval readiness and metrics. |
-| `gi info`, `ги инфо` | Find or update the current project's purpose, visible functionality, workflows, and stack overview only when verified facts are missing or stale. |
-| `gi stack`, `ги стек` | Find or update the verified technology stack inventory. |
-| `gi rebuild` | Rebuild the current project/application output through documented local build instructions. |
-| `gi default`, `gi defaults`, `ги дефолт` | Restore documented first-run/default project state and verify it. |
-| `gi refactor`, `gi рефактор`, `ги рефактор` | Refactor the current project according to applicable GI rules in small verified batches. |
-| `gi tools rebuild`, `gi rag rebuild` | Rebuild the full configured GI/RAG tooling layer after explicit confirmation. |
 | `gi tools rebuild sql`, `gi rag rebuild sql` | Rebuild only the SQL/FTS structured-memory node. |
 | `gi tools rebuild chunks`, `gi rag rebuild chunks` | Rebuild only semantic chunk exports. |
 | `gi tools rebuild vector`, `gi rag rebuild vector` | Rebuild only the vector retrieval node. |
 | `gi tools rebuild manifest`, `gi rag rebuild manifest` | Rebuild only source manifest/inventory metadata. |
 | `gi tools rebuild evals`, `gi rag rebuild evals` | Run configured RAG health and retrieval eval checks only. |
-| `gi config`, `gi config service` | Inspect config/discovery service settings. |
-| `gi config service url=<url>` | Set the config-service URL after validation. |
-| `gi config service on`, `gi config service off` | Toggle this app's config-service self-registration flag. |
-| `gi prod`, `gi production`, `gi прод`, `ги прод` | Publish a development version to a documented production online service only when a production contract exists. |
-| `gi reboot`, `gi restart`, `ги ребут`, `ги рестарт` | Start or restart all documented Token Lens apps using project-local run instructions. |
-| `gi docker`, `ги докер` | Restart the current project's documented Docker/Compose runtime, rebuilding first when local Docker state requires it. |
-| `gi first test`, `gi первый тест` | Reset documented first-run state and verify first-launch behavior. |
-| `gi install`, `gi инсталл`, `ги инсталл` | Build/package the project and verify an installer artifact when packaging is configured. |
 | `gi ftp config`, `gi ftp service`, `gi ftp folder` | Inspect or configure FTP/SFTP deployment settings without uploading. |
-| `gi ftp`, `gi ftp push`, `gi deploy ftp`, `gi upload ftp` | Upload configured build output to the configured FTP/SFTP target; if FTP/FTPS uploads stall or time out, prefer an authorized SFTP-over-SSH fallback before repeating FTP variants. |
-| `gi tm`, `gi manager` | Inspect the configured task manager through config-service. |
-| `gi manager test`, `gi tm test` | Test the configured task manager contract and operations. |
-| `gi active task`, `gi next task`, `gi get task` | Get executable work from the configured task manager. |
-| `gi add sprint`, `gi create sprint` | Create a visible Sprint/Cycle through the configured task manager. |
-| `gi plan`, `gi план`, `gi post plan` | Send the current plan to the configured task manager. |
-| `gi start sprint`, `gi старт спринт` | Take the active Sprint/Cycle into work through the configured task manager. |
-| `gi local sprint`, `gi sprint local`, `gi локальный спринт`, `gi спринт локально` | Run a local sprint checklist without task manager or config-service sync. |
-| `gi test plan`, `gi тест-план` | Build a verification plan from current project contracts. |
-| `gi test task`, `ги тест таск` | Set the active release/full-system verification task for the current project. |
-| `gi test`, `ги тест`, `gi full test`, `gi release test`, `gi system test` | Run the documented live full-system verification flow against the active test task; dry-runs and mock-only checks are diagnostics only. |
-| `gi git summary`, `gi гит-обзор` | Summarize recent git state without printing a full diff. |
-| `gi commit`, `gi коммит` | Commit scoped changes. |
-| `gi push`, `gi пуш` | Commit and push scoped changes. |
-| `gi only push`, `gi только пуш` | Push the current branch without creating a commit. |
-| `gi commit push`, `gi коммит пуш` | Commit and push scoped changes. |
-| `gi pull`, `gi пул` | Fetch and pull the current branch. |
+| `gi ftp push` | Upload through the documented FTP/SFTP route. |

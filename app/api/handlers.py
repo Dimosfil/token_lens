@@ -7,7 +7,8 @@ from urllib.parse import parse_qs, urlparse
 
 from app.api.responses import send_json
 from app.services import analytics_service
-from app.services.data_refresh import refresh_dashboard, run_import
+from app.services import diagnostics as diagnostics_service
+from app.services.data_refresh import refresh_dashboard, request_background_import, run_import
 from app.services.opencode_ingest import ingest_event
 from app.static_server import serve_static
 
@@ -56,6 +57,7 @@ class AnalyticsHandler(BaseHTTPRequestHandler):
     server_version = "TokenLens/0.1"
 
     def do_GET(self):
+        self._response_status = None
         try:
             parsed = urlparse(self.path)
             if parsed.path.startswith("/api/"):
@@ -65,10 +67,20 @@ class AnalyticsHandler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
             LOGGER.info("client disconnected method=GET path=%s", self.path)
         except Exception:
+            diagnostics_service.record_event(
+                "http",
+                f"GET {urlparse(self.path).path}",
+                code="api_exception",
+                message="Unhandled API request exception",
+                details={"method": "GET", "path": urlparse(self.path).path},
+            )
             LOGGER.exception("request failed method=GET path=%s", self.path)
             raise
+        finally:
+            self._resolve_successful_request()
 
     def do_POST(self):
+        self._response_status = None
         try:
             parsed = urlparse(self.path)
             query = parse_qs(parsed.query)
@@ -76,6 +88,9 @@ class AnalyticsHandler(BaseHTTPRequestHandler):
             end_ts = parse_ts(query, "end_ts")
             time_mode = first(query, "time_mode")
             if parsed.path == "/api/import":
+                if first(query, "background") == "1":
+                    send_json(self, request_background_import())
+                    return
                 stats = run_import()
                 send_json(self, stats.__dict__)
                 return
@@ -103,8 +118,24 @@ class AnalyticsHandler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
             LOGGER.info("client disconnected method=POST path=%s", self.path)
         except Exception:
+            diagnostics_service.record_event(
+                "http",
+                f"POST {urlparse(self.path).path}",
+                code="api_exception",
+                message="Unhandled API request exception",
+                details={"method": "POST", "path": urlparse(self.path).path},
+            )
             LOGGER.exception("request failed method=POST path=%s", self.path)
             raise
+        finally:
+            self._resolve_successful_request()
+
+    def _resolve_successful_request(self):
+        # send_response invokes log_request before headers/body are written.
+        # Diagnostic writes may wait for the import transaction; resolve only
+        # after the complete response has been sent to the client.
+        if self._response_status is not None and 200 <= self._response_status < 400:
+            diagnostics_service.resolve_events("http", f"{self.command} {urlparse(self.path).path}")
 
     def handle_api(self, path: str, query: dict):
         range_key = first(query, "range")
@@ -128,9 +159,17 @@ class AnalyticsHandler(BaseHTTPRequestHandler):
         elif path == "/api/state":
             send_json(self, analytics_service.data_state(include_raw=first(query, "include_raw", "1") != "0"))
         elif path == "/api/usage-limits":
-            send_json(self, analytics_service.usage_limits())
+            snapshot = analytics_service.usage_limits()
+            send_json(self, snapshot)
+            analytics_service.record_usage_limits_status(snapshot)
         elif path == "/api/import-status":
             send_json(self, analytics_service.background_import_status())
+        elif path == "/api/diagnostics":
+            try:
+                window_days = max(1, min(int(first(query, "window_days", "7")), 90))
+            except ValueError:
+                window_days = 7
+            send_json(self, analytics_service.diagnostics(window_days, parse_limit(query, 50, 200)))
         elif path == "/api/daily":
             send_json(self, analytics_service.daily(range_key, bucket, start_ts, end_ts, first(query, "source"), time_mode))
         elif path == "/api/turns":
@@ -170,6 +209,7 @@ class AnalyticsHandler(BaseHTTPRequestHandler):
             status_code = int(code)
         except (TypeError, ValueError):
             status_code = 0
+        self._response_status = status_code
         level = logging.INFO if status_code >= 400 else logging.DEBUG
         LOGGER.log(
             level,
@@ -180,6 +220,16 @@ class AnalyticsHandler(BaseHTTPRequestHandler):
             code,
             size,
         )
+        if status_code >= 400:
+            operation = f"{self.command} {urlparse(self.path).path}"
+            diagnostics_service.record_event(
+                "http",
+                operation,
+                severity="error" if status_code >= 500 else "warning",
+                code=f"http_{status_code}",
+                message=f"HTTP request returned status {status_code}",
+                details={"method": self.command, "path": urlparse(self.path).path, "status": status_code},
+            )
 
     def log_error(self, format, *args):
         LOGGER.warning(

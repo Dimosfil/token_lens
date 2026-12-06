@@ -11,7 +11,7 @@ from app.api.handlers import AnalyticsHandler
 from app.core.config import load_config
 from app.core.logging_config import configure_logging
 from app.services.data_refresh import auto_import_loop, run_import
-from app.storage.schema import init_db
+from app.services.analytics_service import prepare_database
 
 
 LOGGER = logging.getLogger("token_lens.server")
@@ -63,7 +63,7 @@ def start_import_thread(interval: int) -> threading.Thread | None:
 def main():
     config = load_config()
     log_path = configure_logging(config)
-    init_db(config["analytics_db"])
+    prepare_database(config["analytics_db"])
 
     interval = int(config.get("auto_import_seconds", 30))
     httpd = ExclusiveThreadingHTTPServer((config["host"], int(config["port"])), AnalyticsHandler)

@@ -46,6 +46,15 @@ Checking path existence and file metadata is enough for configuration. Do not
 run schema, row-count, prompt, response, raw-body, or content-inspection queries
 against user-private Codex/OpenCode files just to prepare startup.
 
+`load_config()` reads portable `config.json`, overlays readable local values,
+and discovers blank or stale sources. Codex discovery checks `CODEX_HOME`,
+`CODEX_CONFIG_HOME`, and the current user's `.codex` folder. Session names
+come from `sessions` when present and otherwise from `session_index.jsonl`.
+OpenCode discovery checks standard user data/config locations for
+`opencode.db` and `logs/token-tracker/tokens.jsonl`. Discovered replacements
+are saved in ignored `config.local.json`. Both source adapters read their
+private input files read-only.
+
 The interactive equivalent is:
 
 ```powershell
@@ -178,6 +187,13 @@ and relevant startup or crash-log findings. Do not report reboot success from a
 web health check alone when the mini client is expected.
 
 ## Test
+
+Use `gi test` for tester information, `gi test start` for a selected local
+scenario, and `gi full test` for live full-system verification. Check the
+available tests under `tests/` and use the relevant product behavior contract
+under `tools/project-memory/specs/` for the expected results. The command
+below checks Python compilation. See [Smoke Check](#smoke-check) for the
+runtime check.
 
 ```powershell
 python -m compileall app

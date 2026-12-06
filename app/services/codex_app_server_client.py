@@ -39,6 +39,10 @@ class CodexAppServerClient:
                 self.close()
                 raise
             self.last_used = time.time()
+            # A long-lived launcher can retain expired account credentials even
+            # after Codex has renewed them. Reopen on the next poll.
+            if "token_expired" in str(message.get("error") or ""):
+                self.close()
             return message
 
     def close(self) -> None:

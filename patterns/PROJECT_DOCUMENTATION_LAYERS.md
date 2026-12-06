@@ -76,6 +76,12 @@ implementation; project memory is the portable behavior record.
 
 - Do not store the only description of user-facing functionality in
   `tools/project-memory/`. Keep an overview in `README.md` or `docs/`.
+- Do not store product runtime/source packages, product plugin implementations,
+  product tests, or full product documentation under `tools/project-memory/`.
+  Project memory stores compact behavior contracts, decisions, implementation
+  maps, and evidence references for agents; code belongs in source/package
+  directories, tests in the test tree, and product documentation in
+  `README.md`, `docs/`, or runbooks.
 - Do not store raw work results, generated product outputs, screenshots, photos,
   crawled/downloaded files, large logs, model outputs, build artifacts, export
   bundles, or run datasets in `tools/project-memory/`. Put them in a
@@ -97,6 +103,10 @@ implementation; project memory is the portable behavior record.
 - When only internal algorithms, business rules, data semantics, or architecture
   contracts change, update project memory; update user documentation only when
   the change affects user-visible functionality, operations, or stack facts.
+- Keep each layer bounded: update the smallest relevant spec instead of adding
+  a chronological work log or copying full docs into project memory. Link to
+  source, tests, detailed human documentation, and external evidence rather
+  than duplicating them. Revise or retire stale contracts when behavior changes.
 
 ## Retrieval And Startup
 

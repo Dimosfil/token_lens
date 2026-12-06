@@ -28,6 +28,21 @@ artifact, evidence, output, data, or docs-asset location and keep only compact
 summaries, manifests, checksums, or links here when they are needed for a
 decision, behavior contract, failure, or verification result.
 
+Likewise, do not put product material in `tools/` by default. `tools/` is for
+durable development and agent tooling such as scripts, adapters, bootstrap
+commands, deployment helpers, verification helpers, agent-memory tooling, and
+redacted examples or manifests. Product runtime/source packages, product plugin
+implementations, product tests, full product documentation, product outputs,
+and selected-run artifacts need the project's normal source, test,
+documentation, output, evidence, data, build, release, or docs-asset locations.
+
+Executable file type does not make a script durable tooling. Keep single-task
+research probes, exploratory scripts, ad hoc collectors, and throwaway
+diagnostics out of `tools/`, `tools/research/`, `tools/probes/`, and similar
+subtrees. Prefer inline execution or the project's documented ignored
+scratch/temp location outside `tools/`; remove the temporary script after use
+and preserve only required evidence in its normal artifact location.
+
 ## Documentation Versus Summary Versus Project Memory
 
 `README.md`, `docs/`, and runbooks are the project documentation layer.
@@ -61,6 +76,19 @@ tools/project-memory/
 Split documents by meaning. Keep feature algorithms, business logic,
 architecture contracts, and implementation mapping searchable as separate
 focused files instead of one giant document.
+
+Keep a short link for each active specification in this README, or point to the
+project's canonical spec index. When a spec is added, renamed, moved, or
+retired, update that index in the same change and check its relative links.
+Label implemented, planned, and historical behavior in specs when they could
+be confused. For current-implementation claims, record the last check date and
+source or test paths; dates alone do not prove the claim.
+
+Keep specs concise and current. Revise the relevant contract when behavior
+changes; do not append a transcript of every task. Link to source, tests, docs,
+and evidence rather than copying their full contents here. Generated SQLite or
+vector indexes may help retrieval as the project grows, but the reviewable
+contracts remain focused Markdown files.
 
 Keep the current technology stack in project documentation. For compatibility,
 GI-enabled projects may keep the stack inventory at:
@@ -111,6 +139,11 @@ service splits, and routing changes in `architecture-migrations.md`.
 When this project reveals a reusable workflow, failure pattern, token-saving
 tactic, or agent-instruction improvement, write a concise recommendation for the
 shared instruction kit.
+
+When the user reports a recurring agent-rule failure or asks for such bugs to be
+logged, add a compact entry to the shared library's
+`updates/USER_REPORTED_AGENT_BUG_LOG.md` when available, or to the local
+instruction-updates folder as intake when it is not.
 
 Prefer the `updates/` folder in an available checkout/cache of the canonical
 shared-instruction source repo when this repository is being maintained:
@@ -226,6 +259,25 @@ enabled retrieval layers, and expected source paths in top keyword, semantic,
 or hybrid results. Test retrieval evidence first; do not use a model's
 free-form answer wording as the primary eval target.
 
+## Optional Code Intelligence
+
+Keep project memory authoritative for requirements, workflows, decisions,
+business rules, exact project metadata, and durable notes. For deeper symbol,
+call/dependency, Git-risk, or code-health evidence, configure the optional
+`code_intelligence` section in `rag-system.json` and use:
+
+```powershell
+python .\tools\project-memory\code_intelligence.py status
+python .\tools\project-memory\code_intelligence.py route "who calls this symbol?"
+python .\tools\project-memory\code_intelligence.py invoke context MySymbol
+```
+
+Keep the provider disabled until it is separately installed, indexed, and
+verified. Only allowlist read-only MCP tools, keep generated indexes ignored,
+and verify provider results against current source. Repowise is the first
+tested adapter, not a hard dependency. Follow
+`patterns/CODE_INTELLIGENCE_ADAPTERS.md`.
+
 ## Activation Limits And Diagnostics
 
 Start with Markdown specifications and targeted search. Use generated databases
@@ -263,6 +315,9 @@ count, index path, freshness caveats, and readiness.
 - `STUDY_PLAN.md`: roadmap for understanding the project.
 - `git-preferences.json`: commit-message language preferences.
 - `system-preferences.json`: agent user-facing working language preferences.
+- `verification-preferences.json`: optional final task-result review setting;
+  configure with `ги проверка` (On/Off/Cancel). Default: enabled. This controls
+  the additional review after execution, not required project checks.
 - `rag-system.json`: RAG source, exclusion, retrieval, context-packet, and
   writeback configuration.
 - `architecture-migrations.md`: major architecture rewrites, platform moves,
@@ -274,6 +329,8 @@ count, index path, freshness caveats, and readiness.
 - `retrieval-evals.json` or `semantic-retrieval-evals.md`: small eval set for
   keyword, semantic, and hybrid retrieval quality.
 - `rag_check.py`: optional health and retrieval eval runner.
+- `code_intelligence.py`: optional provider-neutral MCP bridge for symbol,
+  dependency, risk, and health evidence.
 - `build_chroma_index.py`: optional local Chroma adapter when semantic
   retrieval is enabled.
 - `NOTES.md`: reviewable export of durable notes from local agent memory.

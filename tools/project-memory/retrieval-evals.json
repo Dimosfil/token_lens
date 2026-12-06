@@ -76,6 +76,19 @@
       ],
       "min_any_hits": 1,
       "why": "Service lookup rules are exact enough for keyword retrieval and conceptual enough for semantic fallback."
+    },
+    {
+      "id": "code_intelligence_complements_project_memory",
+      "query": "optional code intelligence MCP allowlisted tools freshness",
+      "mode": "keyword",
+      "expected_paths_any": [
+        "patterns/CODE_INTELLIGENCE_ADAPTERS.md",
+        "tools/project-memory/specs/integration-contracts/code-intelligence.md",
+        "patterns/RAG_SYSTEM_STRUCTURE.md",
+        "tools/project-memory/rag-system.json"
+      ],
+      "min_any_hits": 1,
+      "why": "The optional provider boundary and authority split must be directly retrievable."
     }
   ]
 }

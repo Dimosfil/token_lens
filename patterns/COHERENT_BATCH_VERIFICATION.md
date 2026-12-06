@@ -26,6 +26,10 @@ state and make the next batch obvious without hiding unfinished risks.
 - Update durable project-memory specifications for meaningful behavior,
   workflow, data-model, integration, or architecture changes. Active checklists
   and handoff summaries are status aids, not durable specifications.
+- When the user says to work "by GI", "strictly by GI", or an equivalent
+  local-language phrase, treat this writeback as a completion gate. Do not
+  finish with known drift between implementation and durable specifications
+  unless the user explicitly defers the spec update for the current task.
 - Keep the diff scope clean: include only files required for the batch, plus
   directly related tests, docs, migration notes, and project-memory updates.
 - Before finishing, inspect the changed-file list and remove or explain
@@ -33,6 +37,10 @@ state and make the next batch obvious without hiding unfinished risks.
   formatting churn.
 - Run the fastest relevant checks first, then broader checks only when the risk
   or project contract requires them.
+- After sufficient checks pass, repeat or broaden them only for new changes,
+  failures, unresolved concerns, or a required project gate. Do not add tests
+  that merely mirror a reversible, low-impact edit. Follow
+  `AGENTS_RUNTIME/15-verification.md` for verification scope and stopping rules.
 - Treat `git diff --check` as a whitespace/error check, not as a substitute for
   tests or behavior verification. If it reports warnings, distinguish harmless
   line-ending warnings from actual whitespace errors.
@@ -69,8 +77,15 @@ At the end of the batch, the agent should be able to answer:
 - What is the single purpose of this batch?
 - Which source is authoritative for each changed default, policy, workflow, or
   contract?
+- Which existing mechanism and contract owner were identified before editing,
+  and does the change correct the cause there? If a bypass remains, what
+  concrete constraint justifies it and when will it be removed or reviewed?
+- Which checks cover the scenario's result and relevant side effects rather
+  than only a restored final state or the implementation's current shape?
 - Which layers consume that source, and how was drift checked?
 - Which durable specification changed, or why no durable spec update was
   needed?
+- If strict GI wording was used, was project-memory/spec writeback required and
+  completed, or what explicit blocker/deferral remains?
 - Which checks prove the batch, and what do their warnings mean?
 - Which follow-up batch remains, if any?

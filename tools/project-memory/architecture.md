@@ -122,8 +122,9 @@ variables, select tabs, schedule `root.after`, or otherwise call Tkinter APIs.
 Worker exceptions are captured into callback defaults before Python clears the
 exception scope. A failed UI callback is logged and isolated so later callbacks
 and the queue timer continue instead of leaving Mini frozen on stale data.
-Routine desktop polling requests `/api/state` with `include_raw=0` as the cheap
-fast path. The lightweight response keeps the `turns`-derived version fields
+All desktop state checks (initial load, polling, refresh, recovery, and error
+connectivity probes) request `/api/state` with `include_raw=0`. The lightweight
+response keeps the `turns`-derived version fields
 used for change detection but skips aggregate counts over the potentially large
 `raw_logs` archive. The default `/api/state` response remains full and backward
 compatible. If the state version has not changed, Codex account limits are
@@ -133,11 +134,41 @@ still refresh rows and source context immediately. Limit reads remain in the
 worker thread, so fresh account balances do not block Tkinter or force table
 reloads.
 
+Mini's Refresh button sends `POST /api/import?background=1`. This opt-in mode
+reserves the shared import lock without waiting, marks the run `queued`, starts
+a server-owned daemon worker, and immediately returns `{accepted, import_status}`.
+An already reserved/running import returns `accepted: false` with its current
+status instead of queuing another run. The worker transitions to `running` and
+then `succeeded` or `failed`; all exit paths release the reservation. Existing
+synchronous `/api/import` and `/api/refresh` contracts remain unchanged.
+
+Mini reloads currently available rows after requesting the import, keeps polling,
+and displays `Updating data` while status is `queued` or `running`. Changed data
+versions reload rows; completion and failure status are rendered even when the
+version is unchanged. Request failures preserve the last table and limit snapshot.
+Before reporting offline, the worker probes lightweight state independently. A
+successful probe or HTTP response shows a retryable request error; a probe timeout
+shows `Server responds slowly`. Only a failed connection check marks the backend
+offline. The next successful poll restores normal status, and only Tkinter's main
+thread renders these queued status updates.
+
+Successful HTTP diagnostics are resolved after the complete response body is
+sent. A diagnostic SQLite write can wait for an import transaction, so it must
+not run from `log_request` before response headers/body and delay healthy API
+responses. Error diagnostics retain their existing capture path.
+
 `auto_import_seconds` controls server-owned imports: positive values wait that
 interval before the first background import and then repeat at the same cadence,
 `0` runs one delayed startup import only, and negative values disable automatic
 imports entirely. Manual refresh/import endpoints remain available in every
 mode.
+
+Automatic loop ticks reserve the import lock non-blockingly and are skipped
+while another import is active. They also skip until `auto_import_seconds` has
+elapsed since the most recent completion, including a manual import. An automatic
+tick must not queue behind a long manual run and start immediately after it.
+Mini includes elapsed time from `started_at` in the busy status on each poll;
+this indicates elapsed time, not a percentage or estimated completion time.
 
 The desktop mini client stores user UI settings in
 `data/mini_settings.json` and keeps a matching
@@ -248,7 +279,16 @@ available.
 configuration, and command-resolution policy. `app.services.codex_app_server_client`
 owns the stdio process lifecycle: it initializes the Codex app-server once,
 serializes account-limit requests through that process, closes idle clients,
-and restarts after process exit, broken pipes, or timeout. On Windows, cleanup
+and restarts after process exit, broken pipes, or timeout. A `token_expired`
+reply closes the stale launcher so the following poll loads current credentials.
+The limits endpoint sends its snapshot before recording diagnostic outcomes.
+Mini state polling scans an index of valid usage timestamps and token counts;
+range-filtered task queries can seek by source and timestamp.
+Analytics queries open read-only connections after schema preparation for the
+current database file. Mini allows `mini_analytics_timeout_seconds` for state,
+tasks and summary reads during an import. Connectivity probes keep their short
+deadline.
+On Windows, cleanup
 must stop the full process tree because npm `.cmd` launchers create a
 `cmd.exe -> node.exe -> codex.exe` chain, and killing only the wrapper can leave
 orphaned Node/Codex processes that accumulate memory. Rate-limit payload

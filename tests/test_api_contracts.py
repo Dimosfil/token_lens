@@ -354,6 +354,22 @@ class ApiContractTests(unittest.TestCase):
         self.assertEqual(second["result"]["rateLimits"]["limitId"], "codex")
         self.assertEqual(fake_popen.call_count, 2)
 
+    def test_expired_token_reopens_launcher_on_next_read(self):
+        launcher = FakeCodexPopen()
+        client = codex_app_server_client.CodexAppServerClient("codex.cmd")
+        with (
+            mock.patch.object(codex_app_server_client.subprocess, "Popen", launcher),
+            mock.patch.object(codex_app_server_client.subprocess, "run"),
+        ):
+            client.request_rate_limits(3)
+            with mock.patch.object(client, "_wait_for_message", return_value={
+                "error": {"message": "401 Unauthorized: token_expired"},
+            }):
+                self.assertIn("error", client.request_rate_limits(3))
+            self.assertIn("result", client.request_rate_limits(3))
+            client.close()
+        self.assertEqual(launcher.call_count, 2)
+
     def test_codex_account_global_client_cleanup_stops_process_tree(self):
         with tempfile.TemporaryDirectory() as tmp:
             command = Path(tmp) / "codex.cmd"
@@ -676,20 +692,24 @@ class ApiContractTests(unittest.TestCase):
         row = next(item for item in rows if item["thread_id"] == "thread-codex")
         self.assertEqual(row["thread_name"], "One Codex chat")
         self.assertEqual(row["turn_id"], "chat:thread-codex")
-        self.assertEqual(row["model_calls"], 3)
+        self.assertIsNone(row["model_calls"])
+        self.assertEqual(row["usage_events"], 3)
+        self.assertEqual(row["calls_exact"], 0)
         self.assertEqual(row["total_tokens"], 5100)
-        self.assertEqual(row["total_tokens_per_call"], 1700)
+        self.assertIsNone(row["total_tokens_per_call"])
         self.assertEqual(row["reasoning_output_tokens"], 60)
         bucket = next(item for item in day_buckets if item["period"] == "2026-06-30")
         self.assertEqual(bucket["tasks"], 1)
-        self.assertEqual(bucket["model_calls"], 3)
+        self.assertIsNone(bucket["model_calls"])
+        self.assertEqual(bucket["usage_events"], 3)
         bucket_row = next(item for item in bucket_rows if item["thread_id"] == "thread-codex")
         self.assertEqual(bucket_row["turn_id"], "chat:thread-codex")
-        self.assertEqual(bucket_row["model_calls"], 3)
-        self.assertEqual(detail["task"]["model_calls"], 3)
+        self.assertIsNone(bucket_row["model_calls"])
+        self.assertIsNone(detail["task"]["model_calls"])
+        self.assertEqual(detail["task"]["usage_events"], 3)
         self.assertEqual(detail["task"]["total_tokens"], 5100)
 
-    def test_codex_tasks_keep_state_tokens_separate_from_log_totals(self):
+    def test_codex_tasks_keep_state_counter_separate_from_observed_totals(self):
         now = int(time.time())
         con = connect(self.db_path)
         try:
@@ -738,7 +758,7 @@ class ApiContractTests(unittest.TestCase):
         self.assertEqual(row["total_tokens"], 441_306)
         self.assertEqual(row["state_tokens_used"], 6_547_215)
         self.assertEqual(row["log_total_tokens"], 441_306)
-        self.assertEqual(row["total_tokens_per_call"], 147_102)
+        self.assertIsNone(row["total_tokens_per_call"])
         self.assertNotIn("codex-state", row["statuses"])
         self.assertGreaterEqual(summary["summary"]["total_tokens"], 441_306)
         top = next(item for item in summary["top_turns"] if item["thread_id"] == "thread-state")
@@ -754,6 +774,114 @@ class ApiContractTests(unittest.TestCase):
         self.assertEqual(detail["task"]["total_tokens"], 441_306)
         self.assertEqual(detail["task"]["state_tokens_used"], 6_547_215)
         self.assertEqual(detail["task"]["log_total_tokens"], 441_306)
+
+    def test_codex_tasks_count_exact_response_usage_as_model_calls(self):
+        now = int(time.time())
+        con = connect(self.db_path)
+        try:
+            for index, total_tokens in enumerate((120, 170, 210), start=1):
+                upsert_turn(con, sample_turn(
+                    source_log_id=-500 - index,
+                    source="codex",
+                    response_id=f"resp-call-{index}",
+                    status="completed",
+                    ts=now + index,
+                    ts_iso=f"2026-06-30T16:0{index}:00+00:00",
+                    day="2026-06-30",
+                    thread_id="thread-exact-calls",
+                    thread_name="Exact calls",
+                    turn_id="turn-one",
+                    model="gpt-5.5",
+                    input_tokens=total_tokens - 20,
+                    cached_input_tokens=40,
+                    non_cached_input_tokens=total_tokens - 60,
+                    output_tokens=20,
+                    total_tokens=total_tokens,
+                    event_json='{"type":"codex.session_token_usage"}',
+                ))
+            con.commit()
+            row = next(
+                item for item in queries.tasks(con, 10, source="codex")
+                if item["thread_id"] == "thread-exact-calls"
+            )
+        finally:
+            con.close()
+
+        self.assertEqual(row["usage_events"], 3)
+        self.assertEqual(row["model_calls"], 3)
+        self.assertEqual(row["calls_exact"], 1)
+        self.assertEqual(row["total_tokens"], 500)
+        self.assertEqual(row["total_tokens_per_call"], 167)
+
+    def test_codex_tasks_keep_exact_call_metrics_when_fallback_events_are_mixed_in(self):
+        now = int(time.time())
+        period = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%d")
+        rows = (
+            (-601, "resp-mixed-1", "completed", 100),
+            (-602, "codex-estimate:thread-mixed:turn-2:gpt-5.5", "estimated", 900),
+            (-603, "resp-mixed-3", "completed", 300),
+        )
+        con = connect(self.db_path)
+        try:
+            for offset, (source_log_id, response_id, status, total_tokens) in enumerate(rows, start=1):
+                upsert_turn(con, sample_turn(
+                    source_log_id=source_log_id,
+                    source="codex",
+                    response_id=response_id,
+                    status=status,
+                    ts=now + offset,
+                    ts_iso=datetime.fromtimestamp(now + offset, timezone.utc).isoformat(),
+                    day=period,
+                    thread_id="thread-mixed",
+                    thread_name="Mixed exact and fallback calls",
+                    turn_id=f"turn-{offset}",
+                    model="gpt-5.5",
+                    input_tokens=total_tokens - 20,
+                    cached_input_tokens=0,
+                    non_cached_input_tokens=total_tokens - 20,
+                    output_tokens=20,
+                    total_tokens=total_tokens,
+                ))
+            con.commit()
+            task = next(
+                item for item in queries.tasks(con, 10, source="codex")
+                if item["thread_id"] == "thread-mixed"
+            )
+            bucket = next(
+                item for item in queries.task_buckets(
+                    con,
+                    range_key="custom",
+                    bucket="day",
+                    start_ts=now,
+                    end_ts=now + 10,
+                    source="codex",
+                    time_mode="utc",
+                )
+                if item["period"] == period
+            )
+            bucket_task = next(
+                item for item in queries.bucket_tasks(
+                    con,
+                    period,
+                    "day",
+                    range_key="custom",
+                    start_ts=now,
+                    end_ts=now + 10,
+                    source="codex",
+                    time_mode="utc",
+                )
+                if item["thread_id"] == "thread-mixed"
+            )
+            detail = queries.task_detail(con, "thread-mixed", "chat:thread-mixed")["task"]
+        finally:
+            con.close()
+
+        for row in (task, bucket, bucket_task, detail):
+            self.assertEqual(row["usage_events"], 3)
+            self.assertEqual(row["model_calls"], 2)
+            self.assertEqual(row["calls_exact"], 1)
+            self.assertEqual(row["total_tokens"], 1300)
+            self.assertEqual(row["total_tokens_per_call"], 200)
 
     def test_codex_bucket_tasks_do_not_apply_state_delta_to_latest_bucket(self):
         early_ts = int(datetime(2026, 6, 30, 14, 5, tzinfo=timezone.utc).timestamp())
@@ -802,13 +930,13 @@ class ApiContractTests(unittest.TestCase):
 
         early = next(item for item in early_rows if item["thread_id"] == "thread-state-bucket")
         late = next(item for item in late_rows if item["thread_id"] == "thread-state-bucket")
-        self.assertEqual(early["model_calls"], 1)
+        self.assertIsNone(early["model_calls"])
         self.assertEqual(early["total_tokens"], 100)
-        self.assertEqual(early["total_tokens_per_call"], 100)
+        self.assertIsNone(early["total_tokens_per_call"])
         self.assertNotIn("codex-state", early["statuses"])
-        self.assertEqual(late["model_calls"], 1)
+        self.assertIsNone(late["model_calls"])
         self.assertEqual(late["total_tokens"], 200)
-        self.assertEqual(late["total_tokens_per_call"], 200)
+        self.assertIsNone(late["total_tokens_per_call"])
         self.assertEqual(late["log_total_tokens"], 200)
         self.assertEqual(late["state_tokens_used"], 1_000)
         self.assertNotIn("codex-state", late["statuses"])
@@ -1472,7 +1600,10 @@ class FakeCodexStdout:
         return self
 
     def __next__(self):
-        line = self.lines.get(timeout=5)
+        try:
+            line = self.lines.get(timeout=5)
+        except queue.Empty:
+            raise StopIteration from None
         if line is None:
             raise StopIteration
         return line

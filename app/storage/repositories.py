@@ -93,6 +93,40 @@ def upsert_turn(con: sqlite3.Connection, row: dict) -> None:
     )
 
 
+def get_codex_session_import_state(con: sqlite3.Connection) -> dict[str, tuple[int, int]]:
+    return {
+        row["session_path"]: (int(row["file_size"]), int(row["file_mtime_ns"]))
+        for row in con.execute(
+            "select session_path, file_size, file_mtime_ns from codex_session_import_state"
+        ).fetchall()
+    }
+
+
+def set_codex_session_import_state(
+    con: sqlite3.Connection,
+    session_path: str,
+    file_size: int,
+    file_mtime_ns: int,
+) -> None:
+    con.execute(
+        """
+        insert into codex_session_import_state (
+          session_path, file_size, file_mtime_ns, updated_at
+        ) values (?, ?, ?, ?)
+        on conflict(session_path) do update set
+          file_size = excluded.file_size,
+          file_mtime_ns = excluded.file_mtime_ns,
+          updated_at = excluded.updated_at
+        """,
+        [
+            session_path,
+            int(file_size),
+            int(file_mtime_ns),
+            datetime.now(timezone.utc).isoformat(),
+        ],
+    )
+
+
 def backfill_turn_request_payloads(con: sqlite3.Connection, rows: list[dict]) -> int:
     updated = 0
     imported_at = datetime.now(timezone.utc).isoformat()

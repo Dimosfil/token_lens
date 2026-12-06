@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from app.services import analytics_service
+from app.sources.codex.session_usage import iter_session_usage_rows
 from app.sources.codex.session_transcript import load_turn_payloads
 
 
@@ -143,6 +144,67 @@ class CodexSessionTranscriptTests(unittest.TestCase):
         self.assertEqual(call["request_source"], "codex_session_transcript")
         self.assertEqual(call["response"], {"stored": True})
         self.assertNotIn("response_source", call)
+
+    def test_token_usage_records_are_one_row_per_model_response(self):
+        self.write_rows([
+            {"type": "session_meta", "payload": {"id": self.thread_id}},
+            {
+                "type": "turn_context",
+                "payload": {
+                    "turn_id": self.turn_id,
+                    "model": "gpt-test",
+                    "effort": "high",
+                },
+            },
+            {
+                "ordinal": 1,
+                "timestamp": "2026-07-17T07:17:20Z",
+                "type": "token_usage_record",
+                "payload": {
+                    "thread_id": self.thread_id,
+                    "turn_id": self.turn_id,
+                    "root_turn_id": self.turn_id,
+                    "response_id": "resp-call-1",
+                    "usage": {
+                        "input_tokens": 100,
+                        "cached_input_tokens": 60,
+                        "output_tokens": 20,
+                        "reasoning_output_tokens": 5,
+                        "total_tokens": 120,
+                    },
+                },
+            },
+            {
+                "ordinal": 2,
+                "timestamp": "2026-07-17T07:17:21Z",
+                "type": "token_usage_record",
+                "payload": {
+                    "thread_id": self.thread_id,
+                    "turn_id": self.turn_id,
+                    "response_id": "resp-call-2",
+                    "usage": {
+                        "input_tokens": 140,
+                        "cached_input_tokens": 100,
+                        "output_tokens": 30,
+                        "reasoning_output_tokens": 8,
+                        "total_tokens": 170,
+                    },
+                },
+            },
+        ])
+
+        rows = list(iter_session_usage_rows(
+            self.path,
+            {self.thread_id: "Session"},
+            {},
+            {},
+        ))
+
+        self.assertEqual([row["response_id"] for row in rows], ["resp-call-1", "resp-call-2"])
+        self.assertEqual(sum(row["total_tokens"] for row in rows), 290)
+        self.assertEqual(rows[0]["model"], "gpt-test")
+        self.assertEqual(rows[0]["non_cached_input_tokens"], 40)
+        self.assertEqual(json.loads(rows[0]["event_json"])["type"], "codex.session_token_usage")
 
 
 if __name__ == "__main__":

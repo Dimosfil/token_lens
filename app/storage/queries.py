@@ -5,6 +5,7 @@ import sqlite3
 import time
 
 from app.sources.codex.parser import parse_response_create_request, parse_response_event
+from app.storage.schema import VALID_USAGE_SQL
 from app.storage.payloads import compact_event_payload, decode_json
 from app.storage.query_params import (
     BUCKETS,
@@ -26,6 +27,11 @@ from app.storage.query_params import (
 
 RAW_ONLY_TASK_SCAN_LIMIT = 10000
 TASK_USAGE_SCAN_MULTIPLIER = 4
+EXACT_CODEX_CALL_SQL = """
+response_id is not null
+and response_id not like 'codex-estimate:%'
+and response_id not like 'codex-usage:%'
+"""
 
 
 def rows_to_dicts(rows):
@@ -49,24 +55,7 @@ def _and_clause(where: str, clause: str) -> str:
 
 
 def _usage_clause(where: str) -> str:
-    return _and_clause(
-        where,
-        """
-        not (
-          source = 'codex'
-          and (
-            total_tokens <= 0
-            or total_tokens < input_tokens + output_tokens
-            or (
-              input_tokens = 0
-              and cached_input_tokens = 0
-              and output_tokens = 0
-              and reasoning_output_tokens = 0
-            )
-          )
-        )
-        """,
-    )
+    return _and_clause(where, VALID_USAGE_SQL)
 
 
 def _source_clause(where: str, params: list, source: str = "") -> tuple[str, list]:
@@ -253,7 +242,9 @@ def codex_summary(
                    max(ts_iso) as latest_turn,
                    group_concat(distinct model) as models,
                    group_concat(distinct status) as statuses,
-                   count(*) as model_calls,
+                   count(*) as usage_events,
+                   sum(case when {EXACT_CODEX_CALL_SQL} then 1 else 0 end) as model_calls,
+                   max(case when {EXACT_CODEX_CALL_SQL} then 1 else 0 end) as calls_exact,
                    sum(input_tokens) as input_tokens,
                    sum(cached_input_tokens) as cached_input_tokens,
                    sum(output_tokens) as output_tokens,
@@ -452,7 +443,10 @@ def codex_tasks(
                    group_concat(distinct model) as models,
                    group_concat(distinct status) as statuses,
                    group_concat(distinct reasoning_effort) as efforts,
-                   count(*) as model_calls,
+                   count(*) as usage_events,
+                   sum(case when {EXACT_CODEX_CALL_SQL} then 1 else 0 end) as model_calls,
+                   max(case when {EXACT_CODEX_CALL_SQL} then 1 else 0 end) as calls_exact,
+                   sum(case when {EXACT_CODEX_CALL_SQL} then total_tokens else 0 end) as exact_call_tokens,
                    sum(input_tokens) as input_tokens,
                    sum(cached_input_tokens) as cached_input_tokens,
                    sum(non_cached_input_tokens) as non_cached_input_tokens,
@@ -483,7 +477,9 @@ def codex_tasks(
                aggregates.statuses,
                coalesce(nullif(aggregates.efforts, ''), codex_threads.reasoning_effort) as efforts,
                1 as has_usage,
-               aggregates.model_calls,
+               aggregates.usage_events,
+               case when aggregates.calls_exact = 1 then aggregates.model_calls else null end as model_calls,
+               aggregates.calls_exact,
                0 as raw_event_calls,
                aggregates.input_tokens,
                aggregates.cached_input_tokens,
@@ -491,7 +487,10 @@ def codex_tasks(
                aggregates.output_tokens,
                aggregates.reasoning_output_tokens,
                aggregates.log_total_tokens as total_tokens,
-               cast(round(aggregates.log_total_tokens * 1.0 / aggregates.model_calls, 0) as integer) as total_tokens_per_call,
+               case when aggregates.calls_exact = 1
+                 then cast(round(aggregates.exact_call_tokens * 1.0 / aggregates.model_calls, 0) as integer)
+                 else null
+               end as total_tokens_per_call,
                aggregates.estimated_cost,
                codex_threads.tokens_used as state_tokens_used,
                aggregates.log_total_tokens
@@ -555,6 +554,8 @@ def raw_only_tasks(
                'usage-missing' as statuses,
                0 as has_usage,
                0 as model_calls,
+               0 as usage_events,
+               0 as calls_exact,
                count(*) as raw_event_calls,
                null as input_tokens,
                null as cached_input_tokens,
@@ -702,7 +703,10 @@ def codex_task_buckets(
                    min(ts) as bucket_start_ts,
                    max(ts) as bucket_end_ts,
                    thread_id,
-                   count(*) as model_calls,
+                   count(*) as usage_events,
+                   sum(case when {EXACT_CODEX_CALL_SQL} then 1 else 0 end) as model_calls,
+                   max(case when {EXACT_CODEX_CALL_SQL} then 1 else 0 end) as calls_exact,
+                   sum(case when {EXACT_CODEX_CALL_SQL} then total_tokens else 0 end) as exact_call_tokens,
                    group_concat(distinct model) as models,
                    group_concat(distinct status) as statuses,
                    group_concat(distinct reasoning_effort) as efforts,
@@ -723,7 +727,9 @@ def codex_task_buckets(
                min(bucket_start_ts) as bucket_start_ts,
                max(bucket_end_ts) as bucket_end_ts,
                count(distinct thread_id) as tasks,
-               sum(model_calls) as model_calls,
+               sum(usage_events) as usage_events,
+               case when sum(model_calls) > 0 then sum(model_calls) else null end as model_calls,
+               max(calls_exact) as calls_exact,
                group_concat(distinct models) as models,
                group_concat(distinct statuses) as statuses,
                group_concat(distinct efforts) as efforts,
@@ -733,7 +739,10 @@ def codex_task_buckets(
                sum(output_tokens) as output_tokens,
                sum(reasoning_output_tokens) as reasoning_output_tokens,
                sum(period_log_total_tokens) as total_tokens,
-               cast(round(sum(period_log_total_tokens) * 1.0 / sum(model_calls), 0) as integer) as total_tokens_per_call,
+               case when sum(model_calls) > 0
+                 then cast(round(sum(exact_call_tokens) * 1.0 / sum(model_calls), 0) as integer)
+                 else null
+               end as total_tokens_per_call,
                sum(estimated_cost) as estimated_cost
         from thread_periods
         group by period
@@ -837,7 +846,10 @@ def codex_bucket_tasks(
                    group_concat(distinct model) as models,
                    group_concat(distinct status) as statuses,
                    group_concat(distinct reasoning_effort) as efforts,
-                   count(*) as model_calls,
+                   count(*) as usage_events,
+                   sum(case when {EXACT_CODEX_CALL_SQL} then 1 else 0 end) as model_calls,
+                   max(case when {EXACT_CODEX_CALL_SQL} then 1 else 0 end) as calls_exact,
+                   sum(case when {EXACT_CODEX_CALL_SQL} then total_tokens else 0 end) as exact_call_tokens,
                    sum(input_tokens) as input_tokens,
                    sum(cached_input_tokens) as cached_input_tokens,
                    sum(non_cached_input_tokens) as non_cached_input_tokens,
@@ -870,14 +882,19 @@ def codex_bucket_tasks(
                coalesce(nullif(adjusted.models, ''), codex_threads.model) as models,
                adjusted.statuses,
                coalesce(nullif(adjusted.efforts, ''), codex_threads.reasoning_effort) as efforts,
-               adjusted.model_calls,
+               adjusted.usage_events,
+               case when adjusted.calls_exact = 1 then adjusted.model_calls else null end as model_calls,
+               adjusted.calls_exact,
                adjusted.input_tokens,
                adjusted.cached_input_tokens,
                adjusted.non_cached_input_tokens,
                adjusted.output_tokens,
                adjusted.reasoning_output_tokens,
                adjusted.period_log_total_tokens as total_tokens,
-               cast(round(adjusted.period_log_total_tokens * 1.0 / adjusted.model_calls, 0) as integer) as total_tokens_per_call,
+               case when adjusted.calls_exact = 1
+                 then cast(round(adjusted.exact_call_tokens * 1.0 / adjusted.model_calls, 0) as integer)
+                 else null
+               end as total_tokens_per_call,
                adjusted.estimated_cost,
                adjusted.state_tokens_used,
                adjusted.period_log_total_tokens as log_total_tokens
@@ -1024,6 +1041,7 @@ def task_detail(con: sqlite3.Connection, thread_id: str, turn_id: str):
                 row["response"] = archived_payloads["response"]
         row["raw_event_captured"] = row["event"] is not None
 
+    exact_rows = [row for row in rows if _is_exact_model_call(row)]
     task = {
         "started_at": rows[0]["ts_iso"],
         "finished_at": rows[-1]["ts_iso"],
@@ -1035,7 +1053,9 @@ def task_detail(con: sqlite3.Connection, thread_id: str, turn_id: str):
         "response_ids": [row["response_id"] for row in rows if row["response_id"]],
         "models": sorted({row["model"] for row in rows if row["model"]}),
         "statuses": sorted({row["status"] for row in rows if row["status"]}),
-        "model_calls": len(rows),
+        "usage_events": len(rows),
+        "model_calls": len(exact_rows) or None,
+        "calls_exact": int(bool(exact_rows)),
         "raw_event_calls": sum(1 for row in rows if row["raw_event_captured"]),
         "input_tokens": sum(row["input_tokens"] for row in rows),
         "cached_input_tokens": sum(row["cached_input_tokens"] for row in rows),
@@ -1045,9 +1065,14 @@ def task_detail(con: sqlite3.Connection, thread_id: str, turn_id: str):
         "total_tokens": sum(row["total_tokens"] for row in rows),
         "estimated_cost": sum(row["estimated_cost"] for row in rows),
     }
+    task["log_total_tokens"] = task["total_tokens"]
     _apply_codex_thread_state(task, _codex_thread_state(con, thread_id), rows)
-    task["raw_event_captured"] = task["raw_event_calls"] == task["model_calls"]
-    task["total_tokens_per_call"] = round(task["total_tokens"] / task["model_calls"]) if task["model_calls"] else 0
+    task["raw_event_captured"] = task["raw_event_calls"] == task["usage_events"]
+    task["total_tokens_per_call"] = (
+        round(sum(row["total_tokens"] for row in exact_rows) / task["model_calls"])
+        if task["model_calls"]
+        else None
+    )
     return {"task": task, "calls": rows}
 
 
@@ -1072,7 +1097,6 @@ def _apply_codex_thread_state(task: dict, state_row, rows: list[dict]) -> None:
     state_tokens = int(state_row["tokens_used"] or 0)
     if state_tokens:
         task["state_tokens_used"] = state_tokens
-        task["log_total_tokens"] = task["total_tokens"]
 
     if state_row["model"]:
         task["models"] = sorted(set(task["models"]) | {state_row["model"]})
@@ -1086,6 +1110,13 @@ def _apply_codex_thread_state(task: dict, state_row, rows: list[dict]) -> None:
 
 def _is_usage_only_event(event) -> bool:
     return isinstance(event, dict) and event.get("type") == "codex.post_sampling_token_usage"
+
+
+def _is_exact_model_call(row: dict) -> bool:
+    if row.get("source") != "codex":
+        return True
+    response_id = str(row.get("response_id") or "")
+    return bool(response_id) and not response_id.startswith(("codex-estimate:", "codex-usage:"))
 
 
 def _payloads_from_raw_logs(con: sqlite3.Connection, row: dict) -> dict:
@@ -1167,25 +1198,13 @@ def models(con: sqlite3.Connection, range_key: str = "", start_ts: int | None = 
 
 def data_state(con: sqlite3.Connection, include_raw: bool = True):
     row = con.execute(
-        """
+        f"""
         select count(*) as turns,
                coalesce(max(source_log_id), 0) as latest_source_log_id,
                coalesce(max(ts), 0) as latest_ts,
                coalesce(sum(total_tokens), 0) as total_tokens
         from turns
-        where not (
-          source = 'codex'
-          and (
-            total_tokens <= 0
-            or total_tokens < input_tokens + output_tokens
-            or (
-              input_tokens = 0
-              and cached_input_tokens = 0
-              and output_tokens = 0
-              and reasoning_output_tokens = 0
-            )
-          )
-        )
+        where {VALID_USAGE_SQL}
         """
     ).fetchone()
     state = dict(row)

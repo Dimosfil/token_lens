@@ -1,5 +1,11 @@
 ## Update Intake
 
+- Publish new migration IDs strictly above the previously published version.
+  Preserve released IDs; recover late/backdated delivery with a forward repair.
+  Before publication, run the source release-order check with an explicit prior
+  published Git ref and scoped delivery regressions. Do not equate a compact
+  checkpoint or zero pending count with verified file installation.
+
 - When maintaining this `general-instructions` repository, treat `updates/` as a
   dated intake queue. Review update files newest-first, move accepted reusable
   rules into the main library, and remember accepted updates by committing them.
@@ -8,6 +14,27 @@
 - When another project reveals a reusable improvement to shared instructions,
   write a dated recommendation to this repository's `updates/` folder if it is
   available.
+- When the user reports an agent-rule failure, repeated behavior bug, or asks to
+  keep a log of such bugs, append a compact entry to
+  `updates/USER_REPORTED_AGENT_BUG_LOG.md` in this repository when available.
+  Create the file if missing. Record the date, symptom, likely violated rule or
+  rule gap, evidence summary, privacy review, status, and any accepted
+  migration or follow-up. Keep the log maintenance-only and do not require
+  consuming projects to read it during startup.
+- Treat `gi ошибка`, `ги ошибка`, `gi error`, and equivalent wording as an
+  evidence intake command for a suspected GI rule bug. Collect only evidence
+  already present in the current chat, attached files/screenshots, accessible
+  tool output, and explicitly authorized local paths; summarize the context,
+  privacy-review it, and append or prepare a compact bug-log entry. Do not fix
+  rules, inspect unrelated projects, or run broad searches from this command.
+- Treat `gi ошибка фикс`, `ги ошибка фикс`, `gi error fix`, and equivalent
+  wording as approval to repair the logged or currently supplied GI rule bug.
+  Read the newest relevant unresolved bug-log entry plus current evidence,
+  identify the portable rule gap, update the relevant live instructions,
+  templates, accepted migration, version, and changelog, verify the scoped
+  change, and close or update the bug-log entry with the migration/follow-up.
+  Do not include secrets, private screenshots, raw logs, or project-specific
+  data in shared rules or migrations.
 - If this repository is unavailable, use a project-local intake folder such as
   `tools/instruction-updates/` or `tools/project-memory/instruction-updates/`
   with the same dated filename pattern.
@@ -29,6 +56,10 @@
   normal successful updates. Apply the update, then report a compact summary
   with versions, migration counts/IDs, changed files, checks, commit/push
   result, and blockers if any.
+- After a successful `gi РѕР±РЅРѕРІРёС‚СЊ`, treat the updated local instructions as
+  active immediately. Before the next concrete task in the same chat/session,
+  reread the updated local `AGENTS.md` and every routed runtime module needed
+  for that task instead of continuing from pre-update context.
 - Keep `gi обновить` scoped to accepted instruction-kit updates and migrations.
   Do not reinterpret it as a request to push pre-existing local commits, sync a
   feature branch, resume a remembered plan, or perform general Git maintenance.
