@@ -135,6 +135,12 @@ create table if not exists diagnostics_events (
 create unique index if not exists idx_diagnostics_fingerprint on diagnostics_events(fingerprint);
 create index if not exists idx_diagnostics_last_seen on diagnostics_events(last_seen);
 create index if not exists idx_diagnostics_source on diagnostics_events(source, severity);
+
+create table if not exists codex_limit_snapshots (
+  hour_utc text not null primary key,
+  fetched_at text not null,
+  windows_json text not null
+);
 """
 
 

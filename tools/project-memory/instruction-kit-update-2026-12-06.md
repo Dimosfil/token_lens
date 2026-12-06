@@ -18,3 +18,14 @@ index, so it would omit new untracked rules in this update. Leave rebuild
 markers unchanged until all affected files are tracked and checked. Vector
 retrieval remains disabled. Host hook trust and live activation are pending
 verification. Existing unrelated changes block automatic commit and push.
+
+## Follow-up to 2026.12.06.1
+
+- [x] Find the accepted update and compare the affected files with the installed kit.
+- [x] Update source verification and test successful refresh, failed fetch, and unreadable version handling.
+- [x] Record the migration and verify that no migrations remain pending.
+
+The checker refreshed the configured repository with the consumer specified in
+`GENERAL_INSTRUCTIONS_HOME`. In isolated checks, failed fetch with a stale cache
+and an invalid version both reported an unknown pending count. No RAG indexer,
+data source or host hook definition changed. Existing product work remains local.

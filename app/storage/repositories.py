@@ -12,6 +12,27 @@ DETAIL_DEFAULTS = {
 }
 
 
+def has_codex_limit_snapshot(con: sqlite3.Connection, hour_utc: str) -> bool:
+    return con.execute(
+        "select 1 from codex_limit_snapshots where hour_utc = ?",
+        (hour_utc,),
+    ).fetchone() is not None
+
+
+def insert_codex_limit_snapshot(
+    con: sqlite3.Connection, hour_utc: str, fetched_at: str, windows_json: str
+) -> bool:
+    cursor = con.execute(
+        """
+        insert into codex_limit_snapshots (hour_utc, fetched_at, windows_json)
+        values (?, ?, ?)
+        on conflict(hour_utc) do nothing
+        """,
+        (hour_utc, fetched_at, windows_json),
+    )
+    return cursor.rowcount == 1
+
+
 def _row_get(row, key: str, default=None):
     try:
         return row[key]

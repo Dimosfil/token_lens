@@ -25,6 +25,15 @@ decide policy. `patterns/AGENTS_RUNTIME/07-startup.md` owns agent execution.
   establishes an explicit opt-out; cite the metadata path, key, and value.
 - Reject non-boolean policy values. Invalid or unavailable evidence means
   unverified policy, never an invented disabled setting or user decision.
+- Resolve an explicit source first. Recognize the source repository itself
+  from its layout. Honor a configured local source; otherwise fetch the
+  configured shared repository into its dedicated cache. Without a configured
+  source, accept `GENERAL_INSTRUCTIONS_HOME` only if it names a shared library,
+  or use the legacy metadata source or default repository.
+  Reject failed refreshes, unexpected cache origins, and cache checkouts
+  that differ from fetched main. Do not overwrite local cache changes.
+- On a failed check the context builder reports the cause and unknown
+  pending migrations before returning any successful startup packet.
 - A notice-only legacy helper and unsupported helper `-Apply` do not disable
   agent automatic application. No extra user command or confirmation is needed.
 - Checking is read-only. The agent applies and verifies files before invoking

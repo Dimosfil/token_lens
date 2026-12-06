@@ -14,6 +14,13 @@ generated outputs, secrets, credentials, or private production data.
 
 ## Tasks
 
+### Hourly Codex limit snapshots
+
+- [x] Add the approved hourly history table and storage operations. Preserve existing analytics records and the live limits response.
+- [x] Start collection with the server and use the existing Codex account adapter for fresh observations.
+- [x] Verify hourly boundaries, duplicate handling, and failure handling against isolated SQLite.
+- [x] Verify activation in the local server. A read-only check after startup found the new table and exactly one fresh snapshot for the current UTC hour.
+
 ### Mini refresh timeout recovery 2026-10-20
 
 Goal: keep Mini responsive during long imports and avoid reporting a slow API

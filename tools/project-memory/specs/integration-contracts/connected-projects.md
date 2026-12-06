@@ -88,6 +88,27 @@ access.
   `cached: true`, `stale_error`, and `last_success_at`. Desktop and browser
   renderers should show the stale values plus the last successful update time
   until a newer successful snapshot arrives.
+- Historical storage: the Token Lens server owns a worker independent of the
+  import cycle and UI requests. At startup and at each subsequent UTC hour
+  boundary it checks the current hour, then calls the same adapter with the
+  short-lived response cache bypassed when a sample is needed. It skips failed,
+  stale, cached and empty responses. A stopped server never backfills hours.
+  The existing `codex_rate_limits_enabled` switch also disables the worker.
+- Snapshot contract (2026-12-06, migration `codex_limit_snapshots`):
+  the analytics database schema adds a separate table with three required
+  text columns and no defaults. `hour_utc` is the primary key and is derived
+  from the actual observation timestamp rounded down in UTC. `fetched_at`
+  is the original observation time in UTC, stored with a `Z` suffix.
+  `windows_json` is an array of objects with `group`, `label`,
+  `used_percent`, and `reset_at` (nullable). Keep the first successful
+  observation per hour, including across restart or competing writes. Raw
+  protocol responses, credits and account identifiers are not stored.
+  This history does not change the live response or billing calculations.
+- Storage status, 2026-12-06, local Token Lens analytics SQLite: the
+  `codex_limit_snapshots` schema change was applied and verified by reading
+  the column definitions and the first hourly record back from the running
+  server's database. The isolated test also verifies upgrade of an existing
+  database. No shared settings revision is involved.
 - Configuration: `codex_app_server_command` in ignored `config.local.json` may
   override launcher discovery when Windows resolves a blocked WindowsApps shim
   or another unusable command. `load_config()` auto-discovers and persists a

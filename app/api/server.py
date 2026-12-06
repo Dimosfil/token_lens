@@ -10,6 +10,7 @@ import socket
 from app.api.handlers import AnalyticsHandler
 from app.core.config import load_config
 from app.core.logging_config import configure_logging
+from app.services.codex_limit_history import collect_codex_limit_history
 from app.services.data_refresh import auto_import_loop, run_import
 from app.services.analytics_service import prepare_database
 
@@ -80,6 +81,14 @@ def main():
     )
 
     start_import_thread(interval)
+    stop_limit_history = threading.Event()
+    if config.get("codex_rate_limits_enabled") is not False:
+        threading.Thread(
+            target=collect_codex_limit_history,
+            args=(config, stop_limit_history),
+            name="codex-limit-history",
+            daemon=True,
+        ).start()
 
     print(f"Token Lens: http://{config['host']}:{config['port']}", flush=True)
     try:
@@ -90,6 +99,7 @@ def main():
         LOGGER.exception("server crashed")
         raise
     finally:
+        stop_limit_history.set()
         LOGGER.info("server stopping")
         httpd.server_close()
 
