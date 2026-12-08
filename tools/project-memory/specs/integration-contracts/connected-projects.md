@@ -140,6 +140,29 @@ access.
   the launcher. Keep private usage values and account identifiers out of
   project memory.
 
+### Estimate Codex Usage Across Machines
+
+- When asked to compare total Codex usage with usage on this machine, report
+  the account-wide estimate, the measured local total, and the estimated
+  remainder for other machines and agents over the same interval.
+  The account scope is the same Codex quota across signed-in machines.
+- Use the timestamps of the two weekly quota snapshots and subtract the earlier
+  used percentage from the later one in percentage points. Check that the
+  snapshots belong to the same quota window, with no reset between them.
+- Use the agreed planning assumption of 5.5 billion tokens per four-week month
+  for this account, unless the user supplies a different baseline. Divide by
+  four and multiply by the quota change divided by 100. State the monthly
+  assumption and label the result as an estimate.
+- Read the local Codex observed total from Token Lens for that exact interval.
+  Use the timestamp range after the first snapshot through the second snapshot,
+  including the end. Use the same time zone when presenting both endpoints.
+  Cached input is included in the observed total.
+- Subtract the measured local total from the account-wide estimate to estimate
+  usage elsewhere. Report the local and remaining shares when helpful. If the
+  local total exceeds the estimate, report the discrepancy. Daily account
+  activity can corroborate a day total when available, but cannot resolve
+  the portion between two hourly snapshots.
+
 ## OpenCode Local Usage Sources
 
 - Purpose: optional local source of OpenCode token usage metadata.
