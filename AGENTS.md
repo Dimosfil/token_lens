@@ -51,6 +51,10 @@ Primary surface: local Python web app served from `app.server` with static UI in
 
 ## Codex Limit Verification
 
+- For “дай мне лимиты за сутки” and equivalent requests (including “лиммиты”),
+  include the 24-hour remaining-limit chart and both personal estimates since
+  the last weekly reset in the same reply. Use the idle-activity and token
+  budget methods in Verify Codex Account Limits in `tools/AGENT_RUNBOOK.md`.
 - Follow Verify Codex Account Limits in `tools/AGENT_RUNBOOK.md`. Live 5h,
   weekly, and Spark limits come from `codex app-server --stdio` via
   `/api/usage-limits`. Verify launcher discovery before suggesting installation.

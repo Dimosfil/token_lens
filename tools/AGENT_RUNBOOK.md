@@ -66,8 +66,66 @@ source path.
 
 ## Verify Codex Account Limits
 
-Use this section when the user asks whether Codex 5h, weekly, Spark, or account
-remaining limits work.
+Use this section for Codex limit reports and verification.
+
+For “дай мне лиммиты за сутки”, “лимиты за сутки” or equivalent requests,
+include a time-series chart directly in the reply. A table alone is insufficient.
+Use the trailing 24 hours unless the user specifies another interval.
+The requested interval describes the chart, not a separate daily quota.
+
+- Use the saved observations in the local Token Lens limit history widget
+  (today and yesterday), filtered by timestamp. Check the current reading
+  separately via `/api/usage-limits`.
+- Label local time, time zone and remaining percentage. Identify each limit
+  window separately. Break lines at resets and missing samples. Mark confirmed
+  resets and distinguish unexplained increases.
+- If history is incomplete, show available points and describe gaps. If there
+  are no observations, say so and provide any available current reading.
+  Never invent a trend from a single reading.
+
+**Personal usage since the weekly reset**
+
+Always include both estimates below alongside the chart without waiting for
+a follow-up. Report the reset and cutoff in local time, team usage, remaining
+weekly allowance and local Codex token total. Label personal results as
+estimates. The account percentage covers the whole team.
+
+Use the full interval from the latest weekly reset to the reporting cutoff,
+even when the reset falls outside the chart. Verify the reset from history
+or the weekly schedule (next reset minus the reported window duration for
+a stable cycle). Label inferred times. Use a common cutoff with complete
+local coverage and a fresh account observation. Identify any newer live
+reading separately. If the boundary is unknown, explain the missing evidence.
+
+For local activity use `/api/summary` and `/api/turns` with `source=codex`,
+`range=custom` and inclusive Unix-second `start_ts` and `end_ts`. Check import
+freshness. Split ranges returning 500 calls into disjoint smaller ranges
+and reconcile count and total tokens against the summary before inferring
+inactivity. Treat local calls as the user's activity proxy.
+
+1. **Activity estimate.** Compare consecutive weekly observations with
+   local call timestamps. Start at zero used at the reset. For intervals
+   with no calls (after the previous sample through the current sample),
+   sum the increase in team usage in percentage points and divide by total
+   idle hours. Multiply this background rate by all elapsed hours since
+   reset. Subtract the result from team usage since reset to estimate the
+   user's percentage points of the weekly allowance. Also show the user's
+   share of team consumption as 100 × personal points / team points when
+   team usage is positive. State the constant-background assumption and
+   idle duration. Exclude gaps and unexplained reversals from the rate.
+   If coverage is insufficient, there is no idle time or the result falls
+   outside zero to team usage, report the estimate as unreliable and why.
+2. **Token budget estimate.** Use the user's working assumption of
+   5,500,000,000 tokens per month unless updated. Divide by the number of
+   calendar days in the reset month and multiply by seven. Show this weekly
+   budget and 100 × local `total_tokens` since reset / weekly budget.
+   Count cached input once at the same weight as other tokens. This is a
+   planning estimate, not a measured Codex charge or a share of team usage.
+
+Keep the two denominators explicit. Never average the estimates. If one
+cannot be calculated, keep its label and reason and provide the other
+whenever possible. Do not silently substitute the last 24 hours for the
+period since reset.
 
 Important distinction:
 
