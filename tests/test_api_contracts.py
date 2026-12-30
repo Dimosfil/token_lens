@@ -288,7 +288,9 @@ class ApiContractTests(unittest.TestCase):
                 mock.patch.object(codex_app_server_client.subprocess, "run"),
             ):
                 first = codex_account_service.read_usage_limits(config)
-                second = codex_account_service.read_usage_limits(config)
+                real_time = time.time
+                with mock.patch.object(time, "time", side_effect=lambda: real_time() + 86400):
+                    second = codex_account_service.read_usage_limits(config)
                 codex_account_service.close_codex_account_client()
 
         self.assertTrue(first["ok"])
@@ -403,12 +405,14 @@ class ApiContractTests(unittest.TestCase):
 
         with (
             mock.patch.object(codex_app_server_client.os, "name", "nt"),
+            mock.patch.object(codex_app_server_client.subprocess, "CREATE_NO_WINDOW", 0x08000000, create=True),
             mock.patch.object(codex_app_server_client.subprocess, "run") as run,
         ):
             codex_app_server_client.stop_process(FakeProcess())
 
         run.assert_called_once()
         self.assertEqual(run.call_args.args[0], ["taskkill", "/F", "/T", "/PID", "1234"])
+        self.assertEqual(run.call_args.kwargs["creationflags"], 0x08000000)
 
     def test_task_detail_returns_calls_and_payloads(self):
         con = connect(self.db_path)

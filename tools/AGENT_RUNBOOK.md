@@ -135,8 +135,9 @@ Important distinction:
 - OpenAI API usage/costs/rate limits are a separate future integration.
 - Token Lens keeps one reusable `codex app-server --stdio` process by default
   and sends repeated `account/rateLimits/read` requests through it. The process
-  is restarted on timeout or pipe failure and closed after the configured idle
-  timeout.
+  stays alive between requests regardless of idle time. After a request timeout,
+  pipe failure, process exit or expired token, the next request can start a fresh
+  process. Normal server shutdown closes the shared client.
 
 Read these files before changing limit behavior:
 

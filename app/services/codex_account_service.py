@@ -14,7 +14,6 @@ from app.services.codex_rate_limits import safe_int as _safe_int
 
 DEFAULT_CACHE_SECONDS = 3
 DEFAULT_TIMEOUT_SECONDS = 20
-DEFAULT_IDLE_SECONDS = 300
 
 _CACHE: dict | None = None
 _CACHE_TS = 0.0
@@ -53,10 +52,9 @@ def read_usage_limits(config: dict | None = None) -> dict:
 
     timeout_seconds = _safe_int(config.get("codex_rate_limits_timeout_seconds"), DEFAULT_TIMEOUT_SECONDS, 3, 60)
     persistent = config.get("codex_rate_limits_persistent") is not False
-    idle_seconds = _safe_int(config.get("codex_rate_limits_idle_seconds"), DEFAULT_IDLE_SECONDS, 10, 3600)
     try:
         if persistent:
-            result = _shared_client(command, idle_seconds).request_rate_limits(timeout_seconds)
+            result = _shared_client(command).request_rate_limits(timeout_seconds)
         else:
             close_codex_account_client()
             result = _request_rate_limits_once(command, timeout_seconds)
@@ -76,12 +74,12 @@ def read_usage_limits(config: dict | None = None) -> dict:
     return snapshot
 
 
-def _shared_client(command: str, idle_seconds: int) -> CodexAppServerClient:
+def _shared_client(command: str) -> CodexAppServerClient:
     global _CLIENT
     with _CLIENT_LOCK:
-        if _CLIENT is None or _CLIENT.command != command or _CLIENT.idle_seconds != idle_seconds:
+        if _CLIENT is None or _CLIENT.command != command:
             old_client = _CLIENT
-            _CLIENT = CodexAppServerClient(command, idle_seconds)
+            _CLIENT = CodexAppServerClient(command)
             if old_client is not None:
                 old_client.close()
         return _CLIENT

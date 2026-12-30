@@ -8,24 +8,20 @@ import threading
 import time
 
 
-DEFAULT_IDLE_SECONDS = 300
-
-
 class CodexAppServerClient:
-    def __init__(self, command: str, idle_seconds: int = DEFAULT_IDLE_SECONDS):
+    """Reuse the process across idle periods until close, exit or a failed connection."""
+
+    def __init__(self, command: str):
         self.command = command
-        self.idle_seconds = idle_seconds
         self.proc: subprocess.Popen | None = None
         self.lines: queue.Queue[str | None] | None = None
         self.reader: threading.Thread | None = None
         self.initialized = False
         self.next_id = 1
-        self.last_used = 0.0
         self.lock = threading.RLock()
 
     def request_rate_limits(self, timeout_seconds: int) -> dict:
         with self.lock:
-            self._close_if_idle()
             self._ensure_initialized(timeout_seconds)
             request_id = self._next_message_id()
             try:
@@ -38,7 +34,6 @@ class CodexAppServerClient:
             except Exception:
                 self.close()
                 raise
-            self.last_used = time.time()
             # A long-lived launcher can retain expired account credentials even
             # after Codex has renewed them. Reopen on the next poll.
             if "token_expired" in str(message.get("error") or ""):
@@ -82,7 +77,6 @@ class CodexAppServerClient:
             self.close()
             raise
         self.initialized = True
-        self.last_used = time.time()
 
     def _start_process(self) -> None:
         creation_flags = subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDOW") else 0
@@ -123,12 +117,6 @@ class CodexAppServerClient:
                 return message
         raise TimeoutError("codex app-server rate limit request timed out")
 
-    def _close_if_idle(self) -> None:
-        if self.proc is None or self.idle_seconds <= 0 or self.last_used <= 0:
-            return
-        if time.time() - self.last_used > self.idle_seconds:
-            self.close()
-
     def _current_live_process(self) -> subprocess.Popen | None:
         if self.proc is None:
             return None
@@ -161,7 +149,7 @@ class CodexAppServerClient:
 
 
 def request_rate_limits_once(command: str, timeout_seconds: int) -> dict:
-    client = CodexAppServerClient(command, idle_seconds=0)
+    client = CodexAppServerClient(command)
     try:
         return client.request_rate_limits(timeout_seconds)
     except TimeoutError as error:
@@ -203,6 +191,7 @@ def stop_process(proc: subprocess.Popen) -> None:
 def _stop_windows_process_tree(proc: subprocess.Popen) -> None:
     subprocess.run(
         ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+        creationflags=subprocess.CREATE_NO_WINDOW,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         check=False,
