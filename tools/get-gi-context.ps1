@@ -100,6 +100,93 @@ function Get-BoundedFileSection {
     return New-ContextSection -Title $Title -Body $body
 }
 
+function Read-HandoffPrefix($File, [int]$Limit) {
+    $reader = [IO.File]::OpenText($File.FullName)
+    try {
+        $buffer = [char[]]::new($Limit + 1)
+        $count = $reader.ReadBlock($buffer, 0, $buffer.Length)
+        return [string]::new($buffer, 0, $count)
+    } finally { $reader.Dispose() }
+}
+
+function Get-HandoffText([string]$Topic) {
+    $directory = Join-Path $projectRoot 'tools/summary'
+    if (-not (Test-Path -LiteralPath $directory)) { return 'No handoff summary found.' }
+    if (-not (Test-Path -LiteralPath $directory -PathType Container)) { return 'Cannot read tools/summary: expected a directory.' }
+    if ((Get-Item -LiteralPath $directory).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        return 'Cannot read tools/summary through a filesystem link.'
+    }
+    $files = @(Get-ChildItem -LiteralPath $directory -File -Filter '*.md' |
+        Where-Object Name -Match '(_AGENT_WORK_SUMMARY|[-_.](analysis|аналитика|разбор)|^index)\.md$' |
+        Sort-Object @{Expression='LastWriteTimeUtc';Descending=$true}, Name)
+    $warnings = [Collections.Generic.List[string]]::new()
+    $labels = @{}
+    $index = $files | Where-Object Name -EQ 'index.md' | Select-Object -First 1
+    if ($Topic -and $index) {
+        try {
+            if ($index.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'filesystem link' }
+            $entries = Read-HandoffPrefix $index 8192
+            if ($entries.Length -gt 8192) { $warnings.Add('Index limited to 8192 characters.') }
+            foreach ($link in [regex]::Matches($entries, '\[([^\]\r\n]+)\]\((?:\./)?([^/\\()\r\n]+\.md)\)')) {
+                $labels[$link.Groups[2].Value] += ' ' + $link.Groups[1].Value
+            }
+        } catch { $warnings.Add("Cannot read tools/summary/index.md: $($_.Exception.Message)") }
+    }
+    $files = @($files | Where-Object Name -NE 'index.md')
+    $pattern = '(?<![\p{L}\d])' + [regex]::Escape($Topic) + '(?![\p{L}\d])'
+    # Search all names in metadata, but open only a bounded set of notes.
+    $ordered = if ($Topic) {
+        # Reserve recent slots for corrections under opaque timestamp names.
+        $files | Select-Object -First 8
+        $files | Select-Object -Skip 8 | Sort-Object -Stable -Descending {
+            $_.Name -match $pattern -or $labels[$_.Name] -match $pattern
+        }
+    } else { $files }
+    $hits = @()
+    $seen = 0
+    foreach ($file in $ordered) {
+        if (++$seen -gt 40) { $warnings.Add('Search limited to 40 notes. Narrow by filename or index.'); break }
+        try {
+            if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'filesystem link' }
+            $body = Read-HandoffPrefix $file $sectionMaxChars
+            if (-not $body.Trim()) { throw 'empty note' }
+        } catch {
+            if ($warnings.Count -lt 3) { $warnings.Add("Cannot read tools/summary/$($file.Name): $($_.Exception.Message)") }
+            continue
+        }
+        $stem = $file.BaseName -replace '(_AGENT_WORK_SUMMARY|[-_.](analysis|аналитика|разбор))$',''
+        $headings = @([regex]::Matches($body, '(?m)^#{1,6}[ \t]+(.+)$') | ForEach-Object { $_.Groups[1].Value.Trim() })
+        $links = [regex]::Matches($body, '\[[^\]\r\n]+\]\([^)\r\n]+\)') -join ' '
+        $score = if (!$Topic) { 1 }
+            elseif ($stem -eq $Topic -or $headings -contains $Topic) { 3 }
+            elseif ($stem -match $pattern -or $headings -match $pattern -or $labels[$file.Name] -match $pattern) { 2 }
+            elseif ($links -match $pattern) { 1 } else { continue }
+        # Old template titles repeat across unrelated timestamped notes.
+        $title = $headings | Where-Object { $_ -match $pattern } | Select-Object -First 1
+        if (!$title -or $title -eq 'Agent Work Summary') { $title = $stem }
+        $hits += [pscustomobject]@{File=$file; Body=$body; Title=$title; Score=$score}
+        if (!$Topic) { break }
+    }
+    $warnings
+    if (!$hits.Count) {
+        if ($Topic) { return 'No matching topic in bounded search. Check project index or clarify.' }
+        return 'No handoff summary found.'
+    }
+    $best = $hits | Sort-Object Score, { $_.File.LastWriteTimeUtc } -Descending -Stable | Select-Object -First 1
+    $choices = @($hits | Where-Object Score -EQ $best.Score | Sort-Object Title -Unique)
+    if ($choices.Count -gt 1) {
+        'Ambiguous topic. Clarify before dependent work:'
+        $choices | Select-Object -First 5 | ForEach-Object { "$($_.Title.Substring(0,[Math]::Min(100,$_.Title.Length))) (tools/summary/$($_.File.Name))" }
+        return
+    }
+    $selected = $best.File
+    $kind = if ($selected.Name -like '*_AGENT_WORK_SUMMARY.md') { 'Summary file' } else { 'Legacy candidate' }
+    "$kind`: tools/summary/$($selected.Name)"
+    $lines = $best.Body -split '\r?\n', ($MaxSummaryLines + 1)
+    if ($lines.Count -gt $MaxSummaryLines) { "Showing first $MaxSummaryLines lines only." }
+    Limit-ContextText -Text (($lines | Select-Object -First $MaxSummaryLines) -join "`n") -Maximum $sectionMaxChars -Label $selected.Name
+}
+
 function Get-GitCommitPreferencesSection {
     $relativePath = "tools/project-memory/git-preferences.json"
     $fullPath = Join-Path $projectRoot $relativePath
@@ -256,16 +343,13 @@ if ($routeId -eq "start") {
         (Get-SystemLanguagePreferencesSection)
     )) { if ($section) { $parts.Add($section) } }
 
-    $summaryDirectory = Join-Path $projectRoot "tools/summary"
-    $latestSummary = if (Test-Path -LiteralPath $summaryDirectory -PathType Container) {
-        Get-ChildItem -LiteralPath $summaryDirectory -File -Filter "*_AGENT_WORK_SUMMARY.md" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    } else { $null }
-    if ($latestSummary) {
-        $summaryText = Convert-ItemsToText -Items @(Get-Content -LiteralPath $latestSummary.FullName -TotalCount $MaxSummaryLines)
-        $summaryText = Limit-ContextText -Text $summaryText -Maximum $sectionMaxChars -Label ("tools/summary/" + $latestSummary.Name)
-        $parts.Add((New-ContextSection -Title "LATEST HANDOFF SUMMARY" -Body "Summary file: tools/summary/$($latestSummary.Name)`n$summaryText"))
-    }
-    else { $parts.Add((New-ContextSection -Title "LATEST HANDOFF SUMMARY" -Body "No handoff summary found.")) }
+    $alias = [regex]::Match($routeHeader, '(?m)^Matched alias: (.+)$').Groups[1].Value.Trim()
+    $topic = ($CommandText.Trim() -replace '\s+', ' ').Substring($alias.Length) -replace '^[\s,:=]+',''
+    $topic = ($topic -replace '^(продолжим|продолжить|continue|resume|topic|тема)\b[\s,:=]*','').Trim()
+    $topic = ($topic -replace '^(тему|topic)\s+', '').Trim([char[]]'«»"')
+    try { $summary = (Get-HandoffText $topic) -join [Environment]::NewLine }
+    catch { $summary = "Cannot read tools/summary: $($_.Exception.Message)" }
+    $parts.Insert(3, (New-ContextSection -Title "LATEST HANDOFF SUMMARY" -Body $summary))
 
     if (Test-Path -LiteralPath (Join-Path $projectRoot ".git")) {
         $statusItems = @(git -C $projectRoot status --short --branch 2>&1)

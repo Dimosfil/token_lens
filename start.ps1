@@ -81,38 +81,7 @@ function Get-TokenLensProcessRoots($Processes) {
   })
 }
 
-function Resolve-ProjectPython {
-  $codexPython = Join-Path $env:USERPROFILE ".codex\bin\python.exe"
-  if (Test-Path -LiteralPath $codexPython) {
-    return $codexPython
-  }
-
-  $pathPython = Get-Command "python.exe" -ErrorAction SilentlyContinue
-  if (-not $pathPython -or -not (Test-Path -LiteralPath $pathPython.Source)) {
-    throw "No usable python.exe was found in the trusted project or PATH locations."
-  }
-
-  return $pathPython.Source
-}
-
-function Resolve-ProjectPythonw([string]$PythonPath) {
-  $nearPythonw = Join-Path (Split-Path -Parent $PythonPath) "pythonw.exe"
-  if (Test-Path -LiteralPath $nearPythonw) {
-    return $nearPythonw
-  }
-
-  $codexPythonw = Join-Path $env:USERPROFILE ".codex\bin\pythonw.exe"
-  if (Test-Path -LiteralPath $codexPythonw) {
-    return $codexPythonw
-  }
-
-  $pathPythonw = Get-Command "pythonw.exe" -ErrorAction SilentlyContinue
-  if ($pathPythonw) {
-    return $pathPythonw.Source
-  }
-
-  return $PythonPath
-}
+. (Join-Path $root "tools/resolve-python.ps1")
 
 function Get-TokenLensRuntimeSettings {
   $bindHost = "127.0.0.1"
@@ -416,8 +385,8 @@ try {
 
   $runtimeSettings = Get-TokenLensRuntimeSettings
   $url = $runtimeSettings.Url
-  $script:python = Resolve-ProjectPython
-  $script:pythonw = Resolve-ProjectPythonw $script:python
+  $script:python = Resolve-TokenLensInterpreter
+  $script:pythonw = if (-not $NoMini) { Resolve-TokenLensInterpreter -Mini -ServerPath $script:python }
   Write-Status "startup requested root=$root url=$url restart=$Restart no_mini=$NoMini python=$script:python pythonw=$script:pythonw api_timeout_seconds=$($runtimeSettings.ApiTimeoutSeconds) mini_timeout_seconds=$($runtimeSettings.MiniTimeoutSeconds)"
 
   $miniMarkers = @("desktop\mini_client.py", "desktop/mini_client.py")

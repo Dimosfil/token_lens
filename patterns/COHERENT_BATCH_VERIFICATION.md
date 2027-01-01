@@ -11,8 +11,16 @@ state and make the next batch obvious without hiding unfinished risks.
 
 ## Rule
 
+- Before expanding a batch apply Pilot And Independent Review in
+  `patterns/ARCHITECTURE_AND_CODE_QUALITY.md`. Verify the selection of new
+  inputs separately from the mechanism. Carry forward the tested scope,
+  decision and unresolved findings when work resumes in another session.
 - Keep each batch tied to one product, architecture, configuration, or
   verification goal.
+- Classify the batch before editing as refactor, development, verification,
+  operation, migration, configuration cleanup, or a named mix. Do not hide
+  feature work, behavior changes, public contract changes, service operations,
+  or data migrations inside a "refactor" label.
 - Preserve user-visible behavior unless the user explicitly requested a behavior
   change.
 - Check every touched layer that can contain the same decision, default, state,
@@ -35,6 +43,8 @@ state and make the next batch obvious without hiding unfinished risks.
 - Before finishing, inspect the changed-file list and remove or explain
   unrelated edits, generated noise, local-only artifacts, and accidental
   formatting churn.
+- Keep rollback scope clear. A batch should be reviewable and revertible without
+  undoing unrelated user work or previous completed batches.
 - Run the fastest relevant checks first, then broader checks only when the risk
   or project contract requires them.
 - After sufficient checks pass, repeat or broaden them only for new changes,
@@ -44,10 +54,6 @@ state and make the next batch obvious without hiding unfinished risks.
 - Treat `git diff --check` as a whitespace/error check, not as a substitute for
   tests or behavior verification. If it reports warnings, distinguish harmless
   line-ending warnings from actual whitespace errors.
-- Classify the batch as refactor, development, verification, operation,
-  migration, configuration cleanup, or a named mix. Do not hide behavior
-  changes, public-contract changes, service operations, or data migrations
-  inside a "refactor" label.
 - Report remaining risks at the same abstraction level as the batch, such as
   "frontend still has an independent default source" or "architecture spec still
   needs a migration note", instead of only naming files.
@@ -75,6 +81,8 @@ surrounding ranges or structured parsed output.
 At the end of the batch, the agent should be able to answer:
 
 - What is the single purpose of this batch?
+- What type of work was this batch, and did any development, verification, or
+  operational work ride along with a refactor?
 - Which source is authoritative for each changed default, policy, workflow, or
   contract?
 - Which existing mechanism and contract owner were identified before editing,
@@ -88,4 +96,5 @@ At the end of the batch, the agent should be able to answer:
 - If strict GI wording was used, was project-memory/spec writeback required and
   completed, or what explicit blocker/deferral remains?
 - Which checks prove the batch, and what do their warnings mean?
+- What is the smallest safe rollback scope?
 - Which follow-up batch remains, if any?

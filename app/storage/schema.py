@@ -141,6 +141,45 @@ create table if not exists codex_limit_snapshots (
   fetched_at text not null,
   windows_json text not null
 );
+
+create table if not exists codex_weekly_observations (
+  ts integer primary key,
+  remaining integer not null check(remaining between 0 and 100),
+  reset_ts integer,
+  source text not null,
+  cadence integer not null
+);
+create table if not exists codex_solo_events (
+  ts integer primary key,
+  enabled integer not null check(enabled in (0,1))
+);
+create table if not exists codex_weekly_intervals (
+  start_ts integer not null,
+  end_ts integer primary key,
+  reset_ts integer,
+  before_pct integer not null,
+  after_pct integer not null,
+  points integer not null check(points > 0),
+  duration integer not null,
+  mode text not null,
+  source text not null,
+  quality text not null,
+  total_tokens integer not null,
+  tokens_per_point real,
+  has_estimates integer not null default 0
+);
+create table if not exists codex_weekly_interval_models (
+  end_ts integer not null references codex_weekly_intervals(end_ts),
+  model text not null,
+  reasoning_effort text not null,
+  model_calls integer,
+  total_tokens integer not null,
+  non_cached_input_tokens integer not null,
+  cached_input_tokens integer not null,
+  output_tokens integer not null,
+  reasoning_output_tokens integer not null,
+  primary key(end_ts, model, reasoning_effort)
+);
 """
 
 

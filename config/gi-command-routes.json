@@ -121,7 +121,7 @@
         "gi старт",
         "ги старт"
       ],
-      "contract": "Restore only minimum orientation from local instructions, the latest handoff summary, and compact Git state, then work on the current explicitly supplied task.",
+      "contract": "Restore only minimum orientation from local instructions, the named topic or latest substantive handoff, and compact Git state, then work on the current explicitly supplied task.",
       "context_files": [
         "patterns/AGENTS_RUNTIME/07-startup.md"
       ]
@@ -439,7 +439,7 @@
         "gi саммари",
         "ги саммари"
       ],
-      "contract": "Write a compact thematic handoff that preserves decisions, intent, evidence, blockers, and next useful context.",
+      "contract": "Follow Discussion Handoff in 01-purpose.md. Write a compact thematic handoff that preserves decisions, intent, evidence, blockers, and next useful context.",
       "context_files": [
         "patterns/AGENTS_RUNTIME/01-purpose.md",
         "patterns/AGENTS_RUNTIME/06-tool-usage-and-token-economy.md"

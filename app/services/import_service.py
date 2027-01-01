@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import logging
+import time
 
 from app.core.config import load_config, validate_codex_source_config
 from app.core.types import ImportStats
@@ -10,9 +11,10 @@ from app.sources.base import UsageSource
 from app.sources.codex.adapter import CodexUsageSource
 from app.sources.codex.parser import MODEL_RE, first_match, parse_response_create_request, parse_response_event, parse_usage_row
 from app.sources.codex.session_usage import iter_session_usage_rows
+from app.sources.opencode.capture import prune_captures
 from app.sources.opencode.parser import parse_opencode_db_message, parse_opencode_jsonl_record
 from app.sources.opencode.reader import iter_messages_after, jsonl_file_size, max_message_rowid, read_jsonl_after
-from app.services.raw_log_retention import apply_raw_log_retention
+from app.services.raw_log_retention import apply_raw_log_retention, retention_cutoff_day
 from app.storage.connection import connect
 from app.storage.repositories import (
     get_opencode_import_state,
@@ -32,6 +34,8 @@ from app.storage.repositories import (
     upsert_turn,
 )
 from app.storage.schema import init_db
+from app.storage.weekly_usage import watch_import
+from app.services.weekly_collector import IMPORTS
 
 
 LOGGER = logging.getLogger("token_lens.import")
@@ -176,6 +180,7 @@ def import_usage_source(
     prices: dict,
     raw_body_cutoff_day: str | None = None,
 ) -> ImportStats:
+    started_at = int(time.time())
     init_db(analytics_db)
     thread_names = source.load_thread_names()
     load_thread_metadata = getattr(source, "load_thread_metadata", None)
@@ -184,6 +189,7 @@ def import_usage_source(
 
     target = connect(analytics_db)
     try:
+        touched = watch_import(target) if IMPORTS.path == analytics_db else set()
         if thread_metadata:
             upsert_codex_threads(target, thread_metadata)
         stats.archived = archive_raw_logs(
@@ -239,6 +245,7 @@ def import_usage_source(
             stats,
         )
         target.commit()
+        IMPORTS.notify(analytics_db, started_at, touched)
     finally:
         target.close()
 
@@ -280,6 +287,10 @@ def import_codex_logs() -> ImportStats:
 
 def import_opencode_sources() -> ImportStats:
     config = load_config()
+    prune_captures(
+        config.get("opencode_capture_dir", ""),
+        retention_cutoff_day(int(config.get("raw_log_body_retention_months", 1))),
+    )
     analytics_db = config["analytics_db"]
     prices = config.get("model_prices_per_million", {})
     stats = ImportStats()

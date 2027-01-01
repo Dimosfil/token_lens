@@ -3,7 +3,8 @@ param(
     [ValidateRange(1, 500)][int]$MaxLines = 80,
     [switch]$ConfigureProjectLanguage,
     [switch]$ConfigureGitCommitLanguages,
-    [switch]$ConfigureSystemLanguage
+    [switch]$ConfigureSystemLanguage,
+    [string]$Topic = ""
 )
 
 Set-StrictMode -Version Latest
@@ -36,7 +37,8 @@ try {
         throw "GI context builder is missing: tools/get-gi-context.ps1"
     }
 
-    & $contextBuilder -CommandText "gi start" -MaxSummaryLines $MaxLines -MaxStartupFileLines $MaxLines
+    $command = if ($Topic.Trim()) { "gi start: $Topic" } else { "gi start" }
+    & $contextBuilder -CommandText $command -MaxSummaryLines $MaxLines -MaxStartupFileLines $MaxLines
 }
 finally {
     Pop-Location

@@ -15,8 +15,10 @@ PATH_KEYS = (
     "analytics_db",
     "codex_logs_db",
     "codex_session_index",
+    "codex_rollout_trace_dir",
     "opencode_db",
     "opencode_tokens_jsonl",
+    "opencode_capture_dir",
     "log_file",
     "logging_file",
 )

@@ -69,33 +69,7 @@ function Get-PidFileProcess([string]$PidFile) {
   return Get-Process -Id $existingPid -ErrorAction SilentlyContinue
 }
 
-function Resolve-ProjectPython {
-  $codexPython = Join-Path $env:USERPROFILE ".codex\bin\python.exe"
-  if (Test-Path -LiteralPath $codexPython) {
-    return $codexPython
-  }
-
-  return (Get-Command "python.exe").Source
-}
-
-function Resolve-ProjectPythonw([string]$PythonPath) {
-  $nearPythonw = Join-Path (Split-Path -Parent $PythonPath) "pythonw.exe"
-  if (Test-Path -LiteralPath $nearPythonw) {
-    return $nearPythonw
-  }
-
-  $codexPythonw = Join-Path $env:USERPROFILE ".codex\bin\pythonw.exe"
-  if (Test-Path -LiteralPath $codexPythonw) {
-    return $codexPythonw
-  }
-
-  $pathPythonw = Get-Command "pythonw.exe" -ErrorAction SilentlyContinue
-  if ($pathPythonw) {
-    return $pathPythonw.Source
-  }
-
-  return $PythonPath
-}
+. (Join-Path $root "tools/resolve-python.ps1")
 
 function Get-TokenLensUrl {
   $bindHost = "127.0.0.1"
@@ -173,6 +147,7 @@ function Wait-TokenLensMiniWindow([int]$ProcessId, [int]$TimeoutSeconds = 10) {
 
 New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
 
+$pythonw = Resolve-TokenLensInterpreter -Mini
 $existingProcess = Get-PidFileProcess $miniPidFile
 $matchingProcesses = @(Find-TokenLensMiniProcesses)
 
@@ -203,8 +178,6 @@ if ($existingProcess -and -not $Restart) {
   exit 0
 }
 
-$python = Resolve-ProjectPython
-$pythonw = Resolve-ProjectPythonw $python
 $url = Get-TokenLensUrl
 
 $proc = Start-Process `

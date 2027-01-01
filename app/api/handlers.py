@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
 
 from app.api.responses import send_json
-from app.services import analytics_service
+from app.services import analytics_service, weekly_analytics
 from app.services import diagnostics as diagnostics_service
 from app.services.data_refresh import refresh_dashboard, request_background_import, run_import
 from app.services.opencode_ingest import ingest_event
@@ -87,6 +87,14 @@ class AnalyticsHandler(BaseHTTPRequestHandler):
             start_ts = parse_ts(query, "start_ts")
             end_ts = parse_ts(query, "end_ts")
             time_mode = first(query, "time_mode")
+            if parsed.path == "/api/codex-solo-mode":
+                payload = read_json_body(self, max_bytes=1024)
+                if (self.headers.get_content_type() != "application/json" or payload is None
+                        or set(payload) != {"enabled"} or type(payload["enabled"]) is not bool):
+                    self.send_error(400, "JSON object with boolean enabled is required")
+                    return
+                send_json(self, weekly_analytics.set_solo_mode(self.server.analytics_db, payload["enabled"]))
+                return
             if parsed.path == "/api/import":
                 if first(query, "background") == "1":
                     send_json(self, request_background_import())
@@ -162,6 +170,24 @@ class AnalyticsHandler(BaseHTTPRequestHandler):
             snapshot = analytics_service.usage_limits()
             send_json(self, snapshot)
             analytics_service.record_usage_limits_status(snapshot)
+        elif path == "/api/codex-limit-analytics":
+            cursor = parse_ts(query, "cursor")
+            if any(key in query and value is None for key, value in (
+                ("start_ts", start_ts), ("end_ts", end_ts), ("cursor", cursor)
+            )):
+                self.send_error(400, "Expected integer timestamps")
+                return
+            try:
+                report = weekly_analytics.report(
+                    self.server.analytics_db, start_ts=start_ts, end_ts=end_ts,
+                    model=first(query, "model"), mode=first(query, "mode"), origin=first(query, "origin"),
+                    collector_enabled=getattr(self.server, "weekly_enabled", True),
+                    limit=parse_limit(query, 25), cursor=cursor,
+                )
+            except ValueError as exc:
+                self.send_error(400, str(exc))
+                return
+            send_json(self, report)
         elif path == "/api/import-status":
             send_json(self, analytics_service.background_import_status())
         elif path == "/api/diagnostics":

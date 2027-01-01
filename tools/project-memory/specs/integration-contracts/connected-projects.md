@@ -53,6 +53,13 @@ access.
   may be a JSONL file, sessions directory, or glob over session JSONL files. If
   the local Codex source is not configured or readable, import is skipped with a
   logged warning and no source fallback is guessed.
+- Optional transport details: point Codex's process variable
+  `CODEX_ROLLOUT_TRACE_ROOT` at the directory configured as
+  `codex_rollout_trace_dir` in Token Lens. The read-only detail adapter supports
+  the installed recorder's v3 trace events and Zstandard payload shards. Match
+  the trace thread, turn, and response identifiers to the usage row and show
+  only complete references within the existing raw-body cutoff. The recorder
+  owns trace files and the usage importer owns counters.
 - Launch-prep rule for agents: read `AGENTS.md`, `tools/AGENT_RUNBOOK.md`,
   `app/core/config.py`, and `app/core/codex_discovery.py` before configuring or
   starting a clean checkout. If both `~\.codex\sqlite\logs_2.sqlite` and
@@ -89,19 +96,20 @@ access.
   renderers should show the stale values plus the last successful update time
   until a newer successful snapshot arrives.
 - Historical storage: the Token Lens server owns a worker independent of the
-  import cycle and UI requests. At startup and at each subsequent UTC hour
-  boundary it checks the current hour, then calls the same adapter with the
+  import cycle and UI requests. At startup and at each subsequent ten-minute UTC
+  boundary it checks the current interval, then calls the same adapter with the
   short-lived response cache bypassed when a sample is needed. It skips failed,
-  stale, cached and empty responses. A stopped server never backfills hours.
+  stale, cached and empty responses. A stopped server never backfills missed intervals.
   The existing `codex_rate_limits_enabled` switch also disables the worker.
 - Snapshot contract (2026-12-06, migration `codex_limit_snapshots`):
   the analytics database schema adds a separate table with three required
   text columns and no defaults. `hour_utc` is the primary key and is derived
-  from the actual observation timestamp rounded down in UTC. `fetched_at`
+  from the actual observation timestamp rounded down to ten minutes in UTC since 2026-12-13.
+  Older hourly keys remain unchanged. `fetched_at`
   is the original observation time in UTC, stored with a `Z` suffix.
   `windows_json` is an array of objects with `group`, `label`,
   `used_percent`, and `reset_at` (nullable). Keep the first successful
-  observation per hour, including across restart or competing writes. Raw
+  observation per ten-minute interval, including across restart or competing writes. Raw
   protocol responses, credits and account identifiers are not stored.
   This history does not change the live response or billing calculations.
 - Storage status, 2026-12-06, local Token Lens analytics SQLite: the
@@ -109,6 +117,15 @@ access.
   the column definitions and the first hourly record back from the running
   server's database. The isolated test also verifies upgrade of an existing
   database. No shared settings revision is involved.
+- History view (2026-12-11): the **Лимиты Codex** workspace tab shows Today,
+  Yesterday, and Two days in server local time. The dashboard document renders
+  the saved snapshots read-only through `app/api/codex_limit_view.py`; each
+  available group and window has its own remaining-percent chart and a table
+  with actual timestamps. Missing intervals and detected resets break the chart
+  line. Refresh reloads the history document and requests the current limits
+  independently through `/api/usage-limits`; a failed refresh keeps the last
+  displayed history. See `web/js/codex-limits.js` and
+  `tests/test_codex_limit_history.py`.
 - Configuration: `codex_app_server_command` in ignored `config.local.json` may
   override launcher discovery when Windows resolves a blocked WindowsApps shim
   or another unusable command. `load_config()` auto-discovers and persists a
@@ -161,7 +178,7 @@ access.
   usage elsewhere. Report the local and remaining shares when helpful. If the
   local total exceeds the estimate, report the discrepancy. Daily account
   activity can corroborate a day total when available, but cannot resolve
-  the portion between two hourly snapshots.
+  the portion between two snapshots.
 
 ## OpenCode Local Usage Sources
 
@@ -181,6 +198,18 @@ access.
   they exist; startup auto-discovers standard OpenCode user data/config paths
   and writes blank or stale discovered paths to ignored `config.local.json`.
   `/api/ingest/opencode` accepts a JSON event payload for ingest.
+- Optional transport capture: install the standalone server plugin from
+  `integrations/opencode-capture/` in personal OpenCode V2 configuration.
+  Point its absolute `directory` option at Token Lens's `opencode_capture_dir`.
+  The plugin writes one version-1 JSONL record per matched primary step under
+  `YYYY-MM/evt_<id>.jsonl`, using the step event timestamp in UTC for the month.
+  Required identity fields are `version` (integer), `event_id`, `session_id`,
+  `assistant_message_id`, and `finished_at` (strings). `request` and `response`
+  are raw HTTP body text, arrays of labeled exchanges or WebSocket frames, or
+  null when unavailable. The plugin records bodies and skips auth headers.
+  Token Lens verifies the step and session identity, fills the existing detail
+  fields on demand, and expires plugin files at the configured raw-body cutoff.
+  Token counts and billing continue to use the existing usage event.
 - Safe commands: use project-local import and API workflows documented in
   `README.md`, `tools/AGENT_RUNBOOK.md`, and source tests.
 - Privacy boundaries: never commit local OpenCode data, telemetry, prompts,

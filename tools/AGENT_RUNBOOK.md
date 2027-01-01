@@ -64,6 +64,33 @@ The interactive equivalent is:
 Accept the suggested values unless the user explicitly gives a different local
 source path.
 
+## Weekly token calibration
+
+For the local report, use the configured server URL. The report reads the
+analytics database only. It never replaces a live account-limit check.
+
+```powershell
+$report = Invoke-RestMethod -Uri 'http://127.0.0.1:8765/api/codex-limit-analytics?limit=5'
+$report.coverage
+$report.summary
+$report.solo
+python -m unittest tests.test_weekly_intervals tests.test_weekly_api tests.test_codex_limit_history
+node --test tests/test_limit_analytics_ui.mjs
+```
+
+Check the latest live timestamp and cadence after an import. Verify mode
+changes in an isolated database. Do not mark the user's activity solo for
+a test. A pending interval needs a successful Codex import starting at or
+after its end. Check /api/import-status for delays. To stop the new worker
+while retaining ten-minute history, set codex_weekly_analytics_enabled to
+false in ignored config.local.json and restart. Keep all four tables.
+
+When diagnosing a gap, compare consecutive weekly observation timestamps,
+cadences, reset boundaries and balances with import times. Check the server
+log for "Slow Codex limit read", "Limit read skipped", "SQLite busy" and
+"Weekly Codex writes resumed". Wait for pending writes before restarting.
+Never fill missing timestamps by copying a cached response.
+
 ## Verify Codex Account Limits
 
 Use this section for Codex limit reports and verification.
@@ -217,6 +244,12 @@ Starts the documented Token Lens app set:
 - web/API server: `python run_server.py`, PID in `data\server.pid`;
 - desktop mini client: `python desktop\mini_client.py`, PID in
   `data\mini_client.pid`.
+
+Both launchers check Python before stopping existing processes. They search
+the user Codex bin directory and PATH, skipping Windows Store aliases.
+The server prefers python.exe with SQLite and falls back to pythonw.exe.
+The mini prefers pythonw.exe with Tk. A candidate must run the probe and
+report an existing sys.executable so child processes can start.
 
 Use `.\start.ps1 -Restart` for `gi reboot` / `gi restart`. Use
 `.\start.ps1 -NoMini` only when deliberately running the web/API server without

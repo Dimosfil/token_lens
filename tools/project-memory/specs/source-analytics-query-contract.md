@@ -61,10 +61,15 @@ transcript bodies as part of usage import.
 reliable input, cached-input, output, or reasoning breakdown. Detail API rows
 must mark that distinction with `usage_only = true` and
 `token_breakdown_available = false`; the UI must render unavailable components
-as unknown rather than as real zero values. Request and response payloads may be
-recovered only from already archived raw events with the same thread, turn, and
-model. When no matching event exists, the payload is unavailable and must not be
-inferred from thread metadata or token counts.
+as unknown rather than as real zero values. Archived raw events can supply
+request and response payloads for the same thread, turn, and model.
+
+Exact Codex calls can also read a local Rollout Trace v3 by matching thread,
+turn, and response IDs. Preserve already captured payloads and fill missing
+ones from complete inference request and response references before applying
+the transcript fallback. Respect the configured raw-body display cutoff and
+leave trace bodies in the local archive. Never infer a provider payload from
+thread metadata or token counts.
 
 When an exact Codex transcript filename under the configured session path
 contains the selected analytics `thread_id`, the detail service may read that
@@ -87,6 +92,13 @@ OpenCode task lists and bucket detail views also aggregate by `thread_id`, but
 they must use OpenCode-specific query paths because OpenCode has no Codex raw
 log fallback and does not use Codex invalid-usage filtering. Aggregate rows use
 `turn_id = "chat:{thread_id}"` for full-session detail expansion.
+
+OpenCode call detail can read a transport capture from the configured local
+archive. Resolve it by the same step event ID, session ID, and assistant
+message ID. Ignore missing, expired, malformed, or mismatched captures. A
+numeric token count in a legacy OpenCode payload field is unavailable as a
+body. Capture bodies stay in the local archive, and detail enrichment does
+not alter usage rows.
 
 ## Shared Rules
 

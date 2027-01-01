@@ -23,6 +23,13 @@
   prompt for an unanswered chat choice. Read back the saved boolean and briefly
   confirm the result. This command does not run the review or a test suite.
 
+## Required Discussion Handoff
+
+Before the optional review, apply Discussion Handoff in 01-purpose.md even
+for analysis without code. Check saved conclusions, links, corrections and
+open questions against user intent. Report blocked reads or writes. This
+obligation applies with review off and before a successful silent Stop.
+
 ## Final Task-Result Review
 
 - When enabled, perform this additional review only after task execution and

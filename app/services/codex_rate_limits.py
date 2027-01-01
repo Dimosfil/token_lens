@@ -13,7 +13,7 @@ def normalize_rate_limits(result: dict) -> dict:
         for limit_id in sorted(buckets):
             snapshot = buckets.get(limit_id)
             if isinstance(snapshot, dict):
-                snapshots.append(snapshot)
+                snapshots.append({**snapshot, "limitId": snapshot.get("limitId") or limit_id})
     elif isinstance(primary_snapshot, dict) and primary_snapshot:
         snapshots.append(primary_snapshot)
 
@@ -55,7 +55,8 @@ def _normalize_limit_group(snapshot: dict, now: int) -> dict:
     windows = []
     for key, fallback_label in (("primary", "5h"), ("secondary", "weekly")):
         window = snapshot.get(key)
-        if isinstance(window, dict):
+        if (isinstance(window, dict) and type(window.get("usedPercent")) is int
+                and 0 <= window["usedPercent"] <= 100):
             windows.append(_normalize_window(
                 key,
                 fallback_label,

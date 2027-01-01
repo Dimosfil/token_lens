@@ -4,6 +4,7 @@ import mimetypes
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
+from app.api.codex_limit_view import render_codex_limit_history
 from app.core.config import ROOT
 
 
@@ -38,6 +39,12 @@ def serve_static(handler: BaseHTTPRequestHandler, path: str) -> None:
         mimetypes.guess_type(str(candidate))[0] or "application/octet-stream",
     )
     data = candidate.read_bytes()
+    if candidate == STATIC_DIR / "index.html":
+        placeholder = b"<!-- codex-limit-history -->"
+        if placeholder in data:
+            db_path = getattr(handler.server, "analytics_db", None)
+            history = render_codex_limit_history(db_path).encode("utf-8")
+            data = data.replace(placeholder, history, 1)
     handler.send_response(200)
     handler.send_header("Content-Type", content_type)
     handler.send_header("Cache-Control", "no-store")

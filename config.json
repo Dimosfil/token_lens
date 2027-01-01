@@ -1,8 +1,10 @@
 {
   "codex_logs_db": "",
   "codex_session_index": "",
+  "codex_rollout_trace_dir": "data/codex-traces",
   "opencode_db": "",
   "opencode_tokens_jsonl": "",
+  "opencode_capture_dir": "data/opencode-captures",
   "auto_discover_codex_sources": true,
   "analytics_db": "data\\analytics.sqlite",
   "host": "127.0.0.1",

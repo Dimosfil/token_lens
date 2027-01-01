@@ -16,6 +16,7 @@ function readActiveTab() {
 
 export function setActiveTab(tabName) {
   const nextTab = tabExists(tabName) ? tabName : DEFAULT_TAB;
+  document.body.dataset.activeTab = nextTab;
   document.querySelectorAll("[data-tab-panel]").forEach(panel => {
     panel.hidden = !panel.dataset.tabPanel.split(/\s+/).includes(nextTab);
   });

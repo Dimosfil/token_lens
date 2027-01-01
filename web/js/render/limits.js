@@ -116,8 +116,7 @@ function renderOpenCodeSpend(el, summary) {
   `;
 }
 
-export function renderUsageLimits(snapshot, source = "codex", summary = {}) {
-  const el = document.getElementById("usageLimits");
+export function renderUsageLimits(snapshot, source = "codex", summary = {}, el = document.getElementById("usageLimits")) {
   if (!el) return;
   if (source === "opencode") {
     renderOpenCodeSpend(el, summary);

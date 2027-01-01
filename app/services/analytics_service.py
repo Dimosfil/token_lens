@@ -8,7 +8,10 @@ from app.core.config import load_config
 from app.services.codex_account_service import read_usage_limits
 from app.services.data_refresh import import_status, source_warnings
 from app.services import diagnostics as diagnostics_service
+from app.services.raw_log_retention import retention_cutoff_day
+from app.sources.codex.rollout_trace import add_rollout_trace_payloads
 from app.sources.codex.session_transcript import load_turn_payloads
+from app.sources.opencode.capture import add_captured_payloads
 from app.storage.connection import connect_readonly
 from app.storage import queries
 from app.storage.schema import init_db
@@ -110,7 +113,14 @@ def task_detail(thread_id: str, turn_id: str):
         config,
         lambda con: queries.task_detail(con, thread_id, turn_id),
     )
-    return _add_codex_session_payloads(detail, config.get("codex_session_index", ""), thread_id)
+    cutoff_day = retention_cutoff_day(int(config.get("raw_log_body_retention_months", 1)))
+    add_rollout_trace_payloads(detail, config.get("codex_rollout_trace_dir", ""), cutoff_day)
+    _add_codex_session_payloads(detail, config.get("codex_session_index", ""), thread_id)
+    return add_captured_payloads(
+        detail,
+        config.get("opencode_capture_dir", ""),
+        cutoff_day,
+    )
 
 
 def _with_configured_analytics_db(config: dict, callback: Callable):

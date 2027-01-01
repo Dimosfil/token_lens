@@ -33,6 +33,20 @@ def insert_codex_limit_snapshot(
     return cursor.rowcount == 1
 
 
+def list_codex_limit_snapshots(
+    con: sqlite3.Connection, first_hour: str, last_hour: str
+) -> list[sqlite3.Row]:
+    return con.execute(
+        """
+        select hour_utc, fetched_at, windows_json
+        from codex_limit_snapshots
+        where hour_utc between ? and ?
+        order by hour_utc
+        """,
+        (first_hour, last_hour),
+    ).fetchall()
+
+
 def _row_get(row, key: str, default=None):
     try:
         return row[key]

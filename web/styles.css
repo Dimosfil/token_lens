@@ -131,6 +131,7 @@ button {
 
 .workspace-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   max-width: 1280px;
   margin: 16px auto 0;
@@ -149,6 +150,111 @@ button {
   border-color: var(--line);
   background: var(--surface);
   color: var(--ink);
+}
+
+body[data-active-tab="codex-limits"] .header-actions > :not(#refresh) {
+  display: none;
+}
+
+.limit-history-date {
+  font-size: 13px;
+}
+
+.limit-history-chart {
+  --axis-width: 3.5rem;
+  margin: 16px 0 0;
+}
+
+.limit-history-chart + .limit-history-chart {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.limit-history-chart figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-bottom: 16px;
+}
+
+.limit-history-chart figcaption span,
+.limit-history-plot,
+.limit-history-x {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.limit-history-plot {
+  display: grid;
+  grid-template-columns: var(--axis-width) minmax(0, 1fr);
+}
+
+.limit-history-y,
+.limit-history-x {
+  position: relative;
+}
+
+.limit-history-y span {
+  position: absolute;
+  right: 10px;
+  transform: translateY(-50%);
+}
+
+.limit-history-plot svg {
+  display: block;
+  width: 100%;
+  height: 190px;
+  overflow: visible;
+}
+
+.limit-history-plot svg line {
+  stroke: var(--line);
+  vector-effect: non-scaling-stroke;
+}
+
+.limit-history-plot svg polyline,
+.limit-history-plot svg circle {
+  stroke: var(--accent);
+  vector-effect: non-scaling-stroke;
+}
+
+.limit-history-plot svg polyline {
+  fill: none;
+  stroke-width: 2px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.limit-history-plot svg circle {
+  fill: var(--accent);
+  stroke-width: 4px;
+}
+
+.limit-history-x {
+  height: 1.5em;
+  margin: 8px 0 8px var(--axis-width);
+}
+
+.limit-history-x span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.limit-history-x span:first-child {
+  transform: none;
+}
+
+.limit-history-chart summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.limit-history-chart table {
+  width: min(100%, 24rem);
+  margin-top: 8px;
+  table-layout: auto;
 }
 
 .custom-range {

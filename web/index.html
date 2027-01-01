@@ -6,6 +6,7 @@
   <title>Token Lens</title>
   <link rel="icon" type="image/png" href="/Logo.png">
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/limit-analytics.css">
 </head>
 <body>
   <header>
@@ -47,6 +48,7 @@
   <nav class="workspace-tabs" aria-label="Data source views">
     <button class="workspace-tab is-active" type="button" data-tab-target="codex" aria-selected="true">Codex</button>
     <button class="workspace-tab" type="button" data-tab-target="opencode" aria-selected="false">OpenCode</button>
+    <button class="workspace-tab" type="button" data-tab-target="codex-limits" aria-selected="false">Лимиты Codex</button>
     <button class="workspace-tab" type="button" data-tab-target="diagnostics" aria-selected="false">Диагностика</button>
   </nav>
 
@@ -153,6 +155,95 @@
     <section class="panel">
       <h2>Топ сессий по observed total</h2>
       <div id="topTurns" class="top-list"></div>
+    </section>
+  </main>
+
+  <main id="codexLimitsTab" data-tab-panel="codex-limits" hidden>
+    <section class="limit-widget" id="codexLimitsCurrent" aria-label="Текущие лимиты Codex">
+      <p>Загрузка текущих лимитов…</p>
+    </section>
+    <section class="panel limit-analytics" id="limitAnalytics" aria-labelledby="analyticsHeading">
+      <div class="panel-head">
+        <div>
+          <h2 id="analyticsHeading">Токены на 1% недельного лимита</h2>
+          <p id="analyticsCoverage"></p>
+        </div>
+        <div>
+          <button type="button" id="soloMode" role="switch" aria-checked="false" disabled
+                  aria-describedby="soloState">Работаю один</button>
+          <p id="soloState">Проверяем режим…</p>
+        </div>
+      </div>
+      <p class="analytics-error" id="soloError" role="alert"></p>
+      <form id="analyticsFilters" class="analytics-filters">
+        <label>Период
+          <select name="days">
+            <option value="7">7 дней</option>
+            <option value="30">30 дней</option>
+            <option value="90">90 дней</option>
+            <option value="365">365 дней</option>
+            <option value="" selected>Вся история</option>
+          </select>
+        </label>
+        <label>Модель
+          <select name="model">
+            <option value="">Все модели</option>
+            <option value="__multiple__">Несколько моделей</option>
+          </select>
+        </label>
+        <label>Режим работы
+          <select name="mode">
+            <option value="">Все режимы</option>
+            <option value="solo">Работаю один</option>
+            <option value="shared">Общий</option>
+            <option value="mixed">Смена режима</option>
+            <option value="unknown">Неизвестен</option>
+          </select>
+        </label>
+        <label>Источник
+          <select name="origin">
+            <option value="">Все замеры</option>
+            <option value="live">Новые</option>
+            <option value="history">Восстановленные</option>
+          </select>
+        </label>
+      </form>
+      <p id="analyticsStatus" role="status">Загрузка статистики…</p>
+      <div id="analyticsResults" hidden>
+        <div class="analytics-stats" id="analyticsSummary"></div>
+        <p>Токены на этом устройстве делятся на снижение общего остатка в процентных пунктах.
+          Метка «Работаю один» действует до ручного отключения.</p>
+        <figure>
+          <figcaption>Среднее по неделям <span>По дате сброса лимита</span></figcaption>
+          <div class="analytics-chart" id="analyticsChart"></div>
+        </figure>
+        <div class="table-wrap">
+          <table aria-label="Интервалы расхода недельного лимита">
+            <thead>
+              <tr><th>Конец замера</th><th>Модель</th><th>Режим</th><th>Время</th>
+                <th>Остаток</th><th>Всего токенов</th><th>На 1%</th><th>Источник</th></tr>
+            </thead>
+            <tbody id="analyticsIntervals"></tbody>
+          </table>
+        </div>
+        <div class="analytics-pager">
+          <span id="analyticsPage"></span>
+          <button type="button" id="analyticsPrev" class="secondary-button" disabled>Назад</button>
+          <button type="button" id="analyticsNext" class="secondary-button" disabled>Далее</button>
+        </div>
+      </div>
+    </section>
+    <section class="panel" aria-labelledby="codexLimitsHeading">
+      <div class="panel-head">
+        <h2 id="codexLimitsHeading">Остаток лимита каждые 10 минут</h2>
+        <div id="codexLimitPeriods" class="segmented" role="group" aria-label="Период истории">
+          <button type="button" data-limit-period="today" class="is-active" aria-pressed="true">Сегодня</button>
+          <button type="button" data-limit-period="yesterday" aria-pressed="false">Вчера</button>
+          <button type="button" data-limit-period="two-days" aria-pressed="false">2 дня</button>
+        </div>
+      </div>
+      <p id="codexLimitHistoryStatus" role="status"></p>
+      <div id="codexLimitHistory"><!-- codex-limit-history --></div>
     </section>
   </main>
 

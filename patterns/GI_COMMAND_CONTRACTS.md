@@ -399,7 +399,7 @@ gi старт
 gi restore
 ```
 
-For `gi start` / `gi restore`, the agent reads the latest handoff summary as
+For `gi start` / `gi restore`, the agent reads the named topic or latest handoff as
 the primary continuation artifact for a new chat. Reading only the summary
 filename, timestamp, or metadata is not enough: the agent must recover the
 current topic, key theses or decisions, blockers, and next useful direction,
@@ -409,7 +409,7 @@ task needs them.
 
 Также: `gi start`, `gi восстанови`, `gi восстановить контекст`.
 
-Агент восстанавливает контекст из `AGENTS.md`, последнего handoff summary и
+Агент восстанавливает контекст из `AGENTS.md`, сводки по выбранной или последней теме и
 `tools/agent-start.ps1`, затем кратко говорит статус и спрашивает, что делать
 дальше. Не продолжает старую задачу автоматически.
 
@@ -1251,8 +1251,9 @@ untracked и ранее staged файлы; исключённые staged изм�
 gi саммари
 ```
 
-Создаёт `tools/summary/YYYY-MM-DD_HH-mm-ss_AGENT_WORK_SUMMARY.md` по
-структуре из `templates/SUMMARY.template.md`. Summary фиксирует смысл треда:
+Обновляет `tools/summary/<topic>_AGENT_WORK_SUMMARY.md` по разделу Discussion Handoff
+в `AGENTS_RUNTIME/01-purpose.md`. Старые имена с датой поддерживаются.
+При новых выводах агент делает это и без команды, в том числе без кода. Summary фиксирует смысл треда:
 намерение пользователя, решения, изменения кода/архитектуры/бизнес-логики,
 проверки, блокеры и следующий полезный контекст. Summary строится как
 тематический handoff, а не короткий пересказ подряд: агент разбивает тред на

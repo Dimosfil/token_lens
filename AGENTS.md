@@ -19,7 +19,7 @@ Primary surface: local Python web app served from `app.server` with static UI in
   help alone. For state-changing commands, stop if the route, resolver,
   context builder, or mandatory module is missing. Load the command contract
   even for a short request. Greetings and acknowledgements need no restore.
-- `gi start` and `gi restore` recover brief orientation and ask for the
+- `gi start` and `gi restore` resume the requested or latest topic and ask for the
   current task. Use `tools/agent-start.ps1` for the startup wrapper.
 - Check accepted GI updates on the first concrete task and apply pending
   migrations after verifying the target. An absent auto-apply policy defaults
@@ -27,14 +27,17 @@ Primary surface: local Python web app served from `app.server` with static UI in
   `14-update-intake.md` for recording and host applicability. Equal versions
   with no skipped migrations need no migration or changelog reads.
 <!--gi-->
+- Before replication or handoff follow Pilot And Independent Review in
+  `patterns/ARCHITECTURE_AND_CODE_QUALITY.md`. A pending review is not clearance.
 - Verify the full task, report gaps, and agree material complexity first.
 - Active GI hooks load rules; successful checks are silent. Review before final.
   Otherwise run `tools/get-gi-context.ps1` before work and `-Phase Complete`
   before final. Apply its rules; load failure blocks completion.
 <!--/gi-->
-- Load modules 04, 06, and 15 for code changes. Use the contract, ownership,
-  and SQL verification gates in module 03 before implementation. Apply the
-  strict GI compliance gate when requested and report concrete blockers.
+- Select context by task below and reuse rules supplied by a hook or route.
+  For changes, read the affected contract and owner. Apply the Code-Change
+  Gate, including SQL verification, in module 03 before implementation.
+  Apply strict GI compliance when requested and report concrete blockers.
 
 ## Agent Launch Preparation
 
@@ -80,6 +83,17 @@ Primary surface: local Python web app served from `app.server` with static UI in
 - `gi test` explains tester coverage. `gi test start` runs a selected scenario.
   `gi full test` uses the documented live contract. Load `09-testing.md` and
   `09-full-testing.md` as routed. Keep exact commands in the local runbook.
+
+## Choose Context By Task
+
+| Situation | Start here |
+| --- | --- |
+| Resume prior work | `07-startup.md` and the requested or latest topic in `tools/summary/`. |
+| Find a contract or business rule | Project README and relevant specifications in `tools/project-memory/`. |
+| Implement, fix, or refactor | Affected contract and owner, Code-Change Gate in `03-rule-precedence.md`, and relevant architecture guidance. |
+| Author content or manage context | `04-content-and-authoring.md` or `06-tool-usage-and-token-economy.md`. |
+| Test, verify, or finish work | Project runbook and applicable sections of `09-testing.md`, `15-verification.md`, and `15-final-review.md`. |
+| Operate the project or check a boundary | Select the specific module in Runtime Routing. |
 
 ## Runtime Routing
 

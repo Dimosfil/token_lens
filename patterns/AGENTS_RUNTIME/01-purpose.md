@@ -54,38 +54,37 @@ configuration and the user approves that scope. Pin exact library IDs and
 versions when known, and verify current local source files before editing.
 Follow `patterns/EXTERNAL_DOCUMENTATION_RETRIEVAL.md`.
 
-Treat `tools/summary/` as compact handoff state for the current or recent chat.
-Handoff summaries should preserve the essence of the thread as a thematic
-handoff, not as a short chronological retelling. Break the thread into
-meaningful topic sections, list the key theses under each topic, and briefly
-describe each thesis. Add more detail only when the topic is complex enough
-that a future agent would lose necessary context without it. Include links to
-code files, URLs, media, images, logs, screenshots, or exact artifacts only
-when those references are needed to understand or verify the context; omit
-incidental references that do not help the handoff. Preserve user intent,
-business or product logic, code or architecture changes, important decisions,
-verification evidence, blockers, and next useful context. For architecture or
-research conversations, especially when the user evaluates an external project,
-article, pattern, or tool as a possible integration target, explicitly preserve
-the user's exploration intent and map the external concepts to current project
-components. State whether the discussion was informational or preparation for
-implementation, which external item was considered, which local components it
-could affect, what a future agent must not miss, and which conclusions are
-decisions versus hypotheses. Do not fill summaries with routine command
-bookkeeping such as `gi push`, `gi commit`, staging counts, git directives,
-branch names, push targets, or commit hashes when that information is
-recoverable from git logs or command history. Mention repository state only
-when it changes what the next agent must do, such as uncommitted work,
-unresolved conflicts, failed pushes, or a required follow-up. If a step-by-step
-protocol is useful, write it as a separate `Thread Timeline` section or file
-only when the user asks or the timeline materially helps the handoff.
-When the user asks where a previous thread stopped, compare the latest handoff
-summary with the most recent visible thread conclusion or user-provided
-evidence. Prefer the last explicit architectural/product decision, open
-question, or agreed next direction over incidental caveats in the summary. Do
-not promote an unverified caveat, environment variable, skipped check, or old
-`Next Best Steps` bullet into the current task unless the user selects it or it
-blocks the stated goal.
+## Discussion Handoff
+
+The answering agent writes before final, without waiting for gi summary.
+Compare with the relevant note first. Only save a substantive delta (including
+a rejected hypothesis or a changed open question), even in discussion alone.
+Respect no-save, read-only work, project boundaries and privacy across all
+layers. Never touch handoff materials for greetings, restore, repeats or
+routine Git work.
+Report the affected path and reason if blocked. Verify the saved meaning.
+
+Maintain tools/summary/<stable-topic>_AGENT_WORK_SUMMARY.md with a
+descriptive top-level heading. Reuse a matching canonical note, preserving
+other topics. Keep one current handoff per topic for new work.
+Lead with the user's goal, current conclusion and basis, assumptions, agreed
+decisions vs agent proposals, doubts, last open question and next useful step.
+An open question grants no permission to change settings or act externally.
+For research preserve exploratory vs implementation intent, external concepts,
+affected components and blockers. Use thematic sections, short theses and
+necessary evidence links. Keep routine Git details out unless they affect
+continuation. Add a separate timeline only if requested or materially useful.
+
+Cross-link detailed comparisons or calculations in project-approved analytics
+or docs. Record date, source, limitations and applicable period, units and
+assumptions. Explain corrections against previous conclusions and put the
+corrected result first in the handoff. Promote stable methods and rules to
+project memory. Omit transcripts, personal data, secrets and raw exports.
+On restore follow 07-startup.md. Prefer explicit user decisions and newer
+corrections over old next steps or incidental caveats.
+
+## Project Knowledge
+
 Keep project documentation and project memory as separate layers. Use
 `README.md`, `docs/`, and `tools/AGENT_RUNBOOK.md` for the human-facing overview,
 functionality, stack, commands, operations, and troubleshooting. Use

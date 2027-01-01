@@ -1,4 +1,5 @@
 import { getJson, hasActiveRequests } from "./js/api.js";
+import { initCodexLimitHistory, refreshCodexLimits } from "./js/codex-limits.js";
 import {
   applyDashboardTaskMode,
   dashboardQuery,
@@ -97,6 +98,7 @@ async function refreshDiagnostics() {
 
 
 async function pollForUpdates() {
+  if (activeTab === "codex-limits") return;
   if (activeTab === "diagnostics") {
     return refreshDiagnostics();
   }
@@ -127,6 +129,10 @@ async function pollForUpdates() {
 
 
 document.getElementById("refresh").addEventListener("click", () => {
+  if (activeTab === "codex-limits") {
+    refreshCodexLimits();
+    return;
+  }
   if (activeTab === "diagnostics") {
     refreshDiagnostics().catch(() => {});
     return;
@@ -205,6 +211,10 @@ document.addEventListener("keydown", event => {
 });
 document.addEventListener("token-lens:tab-change", event => {
   activeTab = event.detail.tab;
+  if (activeTab === "codex-limits") {
+    refreshCodexLimits();
+    return;
+  }
   if (activeTab === "diagnostics") {
     refreshDiagnostics().catch(() => {});
     return;
@@ -215,6 +225,7 @@ document.addEventListener("token-lens:tab-change", event => {
 });
 
 restorePageSettings();
+initCodexLimitHistory();
 initTabs();
 syncBucketOptions();
 syncTaskModeOptions();
@@ -224,8 +235,10 @@ initDetailModal();
 initBucketModal();
 initTaskSorting();
 initResizableTables();
-refresh(false).catch(err => {
-  setAutoStatus(`Refresh error: ${err.message}`, true, "offline");
-  document.body.insertAdjacentHTML("beforeend", `<pre>${err.message}</pre>`);
-});
+if (activeTab !== "codex-limits") {
+  refresh(false).catch(err => {
+    setAutoStatus(`Refresh error: ${err.message}`, true, "offline");
+    document.body.insertAdjacentHTML("beforeend", `<pre>${err.message}</pre>`);
+  });
+}
 setInterval(pollForUpdates, AUTO_REFRESH_MS);

@@ -11,6 +11,7 @@ from app.api.handlers import AnalyticsHandler
 from app.core.config import load_config
 from app.core.logging_config import configure_logging
 from app.services.codex_limit_history import collect_codex_limit_history
+from app.services.weekly_collector import IMPORTS
 from app.services.data_refresh import auto_import_loop, run_import
 from app.services.analytics_service import prepare_database
 
@@ -20,6 +21,7 @@ LOGGER = logging.getLogger("token_lens.server")
 
 class ExclusiveThreadingHTTPServer(ThreadingHTTPServer):
     allow_reuse_address = False
+    analytics_db: str | None = None
 
     def server_bind(self) -> None:
         if os.name == "nt":
@@ -68,6 +70,7 @@ def main():
 
     interval = int(config.get("auto_import_seconds", 30))
     httpd = ExclusiveThreadingHTTPServer((config["host"], int(config["port"])), AnalyticsHandler)
+    httpd.analytics_db = config["analytics_db"]
     LOGGER.info(
         "server starting pid=%s parent_pid=%s host=%s port=%s analytics_db=%s "
         "auto_import_seconds=%s log_file=%s",
@@ -80,6 +83,10 @@ def main():
         log_path,
     )
 
+    httpd.weekly_enabled = (config.get("codex_rate_limits_enabled") is not False
+                            and config.get("codex_weekly_analytics_enabled", True))
+    if httpd.weekly_enabled:
+        IMPORTS.attach(config["analytics_db"])
     start_import_thread(interval)
     stop_limit_history = threading.Event()
     if config.get("codex_rate_limits_enabled") is not False:
@@ -100,6 +107,7 @@ def main():
         raise
     finally:
         stop_limit_history.set()
+        IMPORTS.event.set()
         LOGGER.info("server stopping")
         httpd.server_close()
 

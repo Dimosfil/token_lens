@@ -128,6 +128,7 @@ foreach ($route in $manifest.routes) {
     foreach ($aliasValue in $route.aliases) {
         $alias = Normalize-CommandText -Value ([string]$aliasValue)
         $pattern = '^{0}(?:$|[\s:=])' -f [regex]::Escape($alias)
+        if ($route.id -eq 'start') { $pattern = '^{0}(?:$|[\s,:=])' -f [regex]::Escape($alias) }
         if ($normalizedCommand -match $pattern) {
             $routeMatches += [pscustomobject]@{
                 Route = $route
